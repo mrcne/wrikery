@@ -502,10 +502,21 @@ var darkBackground = func() bool { return lipgloss.HasDarkBackground(os.Stdout, 
 // Without color means plain text here, as it always did: the Ascii profile would keep bold and underline, NoTTY keeps nothing.
 func colorProfile(noColor bool) colorprofile.Profile {
 	p := colorprofile.Detect(os.Stdout, os.Environ())
-	if noColor || p == colorprofile.ASCII {
+	if withoutColor(noColor, os.Getenv) || p == colorprofile.ASCII {
 		return colorprofile.NoTTY
 	}
 	return p
+}
+
+// withoutColor says whether the flag or the environment asks for plain output:
+// NO_COLOR with any value that is not empty (https://no-color.org/), and CLICOLOR=0 unless CLICOLOR_FORCE overrules it (https://bixense.com/clicolors/).
+// colorprofile reads NO_COLOR as a boolean, so with NO_COLOR=yes it would leave the colors on.
+func withoutColor(noColor bool, getenv func(string) string) bool {
+	if noColor || getenv("NO_COLOR") != "" {
+		return true
+	}
+	forced := getenv("CLICOLOR_FORCE")
+	return getenv("CLICOLOR") == "0" && (forced == "" || forced == "0")
 }
 
 // outboxCounts reads the queue counts for a reload asked for on the control socket.
