@@ -457,6 +457,11 @@ func TestOfflineModeGoesOnlineOnRAfterAConfirm(t *testing.T) {
 	press(tm, "?", "R", "y")
 	waitFor(t, tm, "going online")
 	waitFor(t, tm, "syncing")
+	// The hook runs in a command and the status line is drawn before it, so the count is read once the hook has run.
+	deadline := time.Now().Add(3 * time.Second)
+	for online.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	from = mark(tm)
 	press(tm, "R")
 	waitAfter(t, tm, from, "refreshing")
