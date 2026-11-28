@@ -60,7 +60,8 @@ func TestPasteTicksNothingInAChecklist(t *testing.T) {
 	}
 }
 
-// On the data center row of the first run h, l, k, j and space are keys. A pasted token that starts with them is still a token, whole in its field.
+// On the data center row of the first run h, l, k, j and space are keys.
+// A pasted token that starts with them is still a token, whole in its field.
 func TestPasteOnTheDataCenterRowIsTheToken(t *testing.T) {
 	opts := rootTestOptions(t)
 	opts.FirstRun = true

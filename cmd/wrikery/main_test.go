@@ -358,6 +358,9 @@ func TestWithoutColorTakesAnyValueOfNoColor(t *testing.T) {
 // The styles are written at full color whatever stdout is, so a command in a pipe is plain only through the writer runCommand puts in front of it.
 func TestRunCommandWritesNoStyleCodesIntoAPipe(t *testing.T) {
 	isolate(t)
+	// These two force color into a pipe, which is what they are for, and one of them set outside would fail the test.
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
 	paths, _, err := setup("")
 	if err != nil {
 		t.Fatal(err)
@@ -379,12 +382,18 @@ func TestRunCommandWritesNoStyleCodesIntoAPipe(t *testing.T) {
 	stdout := os.Stdout
 	os.Stdout = w
 	t.Cleanup(func() { os.Stdout = stdout })
+	// Read while the command writes, a list longer than the pipe's buffer would block it otherwise.
+	read := make(chan []byte, 1)
+	go func() {
+		out, _ := io.ReadAll(r)
+		read <- out
+	}()
 	fs, o := rootFlags()
 	code := runCommand([]string{"task", "list", "--folder", "API", "--all"}, fs, o)
 	_ = w.Close()
-	out, err := io.ReadAll(r)
-	if err != nil || code != 0 {
-		t.Fatalf("task list: code %d, %v, output %q", code, err, out)
+	out := <-read
+	if code != 0 {
+		t.Fatalf("task list: code %d, output %q", code, out)
 	}
 	if !strings.Contains(string(out), "Fix auth retry loop") || strings.Contains(string(out), "\x1b") {
 		t.Errorf("the list in a pipe lacks its rows or carries style codes:\n%q", out)
