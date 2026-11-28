@@ -167,6 +167,7 @@ type Model struct {
 	threadAsked    string // the task whose thread was asked for, so a reload does not ask again while it stays selected
 	threadWanted   string // the task enter asked for before its detail loaded, asked for when the load lands
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
+	held           held
 }
 
 func New(o Options) Model {
@@ -263,11 +264,25 @@ func (m Model) panes() []pane {
 	return order
 }
 
-func (m Model) layout() layout {
-	if m.shape == shapeBoard {
-		return computeBoardLayout(m.width, m.height-1, m.focus, m.sidebar.width())
+// layout is where the panes of the main screen are.
+func (m Model) layout() layout { return m.layoutFor(m.layoutFocus()) }
+
+// layoutFocus is the pane the panes are laid out for: the focused one, except after a click, see held.
+func (m Model) layoutFocus() pane {
+	if m.held.on && m.held.focus == m.focus {
+		// A resize or a hidden sidebar can take the focused pane out of the window the click held.
+		if lay := m.layoutFor(m.held.window); slices.Contains(lay.visible, m.focus) {
+			return m.held.window
+		}
 	}
-	return computeLayout(m.width, m.height-1, m.focus, m.sidebar.width(), m.panes())
+	return m.focus
+}
+
+func (m Model) layoutFor(focus pane) layout {
+	if m.shape == shapeBoard {
+		return computeBoardLayout(m.width, m.height-1, focus, m.sidebar.width())
+	}
+	return computeLayout(m.width, m.height-1, focus, m.sidebar.width(), m.panes())
 }
 
 func (m Model) Init() tea.Cmd {
@@ -275,6 +290,10 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.held.on && m.held.focus != m.focus {
+		// The focus went on from the pane a click had put it on, and from here the window follows the focus again.
+		m.held = held{}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

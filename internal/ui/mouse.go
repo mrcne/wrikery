@@ -12,12 +12,22 @@ const doubleClickTime = 400 * time.Millisecond
 // wheelRows is how far one notch of the wheel moves a list or the detail pane.
 const wheelRows = 3
 
-// click is what a click landed on: a row of a pane on a screen, row -1 for a click beside the rows.
+// click is what a click landed on: a cell, and under it a row of a pane on a screen, row -1 for a click beside the rows.
 type click struct {
 	screen screen
 	pane   pane
 	row    int
+	x, y   int
 	at     time.Time
+}
+
+// held keeps the panes where they are after a click.
+// Below 120 columns not every pane fits and the ones that do follow the focus, on the board a side pane is drawn only while it has it.
+// A click gives the focus to a pane that is on screen, and laid out for that pane the window could slide and take the row away from under the pointer,
+// so the panes stay laid out for window until the focus moves on from focus.
+type held struct {
+	on            bool
+	focus, window pane
 }
 
 var (
@@ -44,13 +54,17 @@ func (m Model) paneAt(x, y int) (p pane, bx, by int, ok bool) {
 	return 0, 0, 0, false
 }
 
-// doubled notes the click and says whether it is the second one on the same row in time.
+// doubled notes the click and says whether it is the second one of a double click: in time, on the cell of the first one or the one next to it,
+// and with the cursor, whose row the caller passes, still on the row the first click put it on.
+// The row under the pointer is not asked again: a list can scroll a line under it after the first click,
+// and a wheel notch or a key in between moves the cursor, which makes the second click a first one.
 // A click beside the rows never counts, and a third click starts over.
-func (m *Model) doubled(c click) bool {
+func (m *Model) doubled(c click, cursor int) bool {
 	c.at = m.opts.Now()
 	last := m.lastClick
 	m.lastClick = c
-	if c.row < 0 || last.row != c.row || last.pane != c.pane || last.screen != c.screen || c.at.Sub(last.at) > doubleClickTime {
+	near := last.y == c.y && last.x-c.x <= 1 && c.x-last.x <= 1
+	if last.at.IsZero() || last.row < 0 || last.row != cursor || last.pane != c.pane || last.screen != c.screen || !near || c.at.Sub(last.at) > doubleClickTime {
 		return false
 	}
 	m.lastClick = click{}
@@ -85,7 +99,7 @@ func (m Model) gridWidth() int {
 // clickScreen is a click on one of the screens that fill the body with one box: the changes, the inbox, the settings and the timesheet.
 func (m Model) clickScreen(x, y int) (tea.Model, tea.Cmd) {
 	bx, by := x-1, y-1
-	if y >= m.height-1 {
+	if y >= m.height-1 || bx < 0 || bx >= m.width-2 {
 		return m, nil
 	}
 	row, onRow := -1, false
@@ -102,7 +116,14 @@ func (m Model) clickScreen(x, y int) (tea.Model, tea.Cmd) {
 	if !onRow {
 		return m, nil
 	}
-	if m.doubled(click{screen: m.screen, row: row}) {
+	cursor := m.settings.cursor
+	switch m.screen {
+	case screenChanges:
+		cursor = m.changes.cursor
+	case screenInbox:
+		cursor = m.inbox.cursor
+	}
+	if m.doubled(click{screen: m.screen, row: row, x: x, y: y}, cursor) {
 		return m.handleKey(enterKey)
 	}
 	switch m.screen {
@@ -131,8 +152,8 @@ func (m Model) clickTimesheet(x, bx, by int) (tea.Model, tea.Cmd) {
 		follow := m.followTimesheetRow()
 		return m, follow
 	}
-	// A cell is a row and a day, a click beside the days is the row alone.
-	if m.doubled(click{screen: screenTimesheet, row: row*8 + day + 1}) {
+	// Enter opens the row whatever the day, so the row is what the two clicks have to share.
+	if m.doubled(click{screen: screenTimesheet, row: row, x: x, y: by + 1}, m.timesheet.cursorRow) {
 		return m.handleKey(enterKey)
 	}
 	m.timesheet = m.timesheet.moveTo(row, day)
@@ -157,12 +178,18 @@ func (m Model) clickMain(x, y int) (tea.Model, tea.Cmd) {
 	if !onRow {
 		row = -1
 	}
-	if m.doubled(click{screen: screenMain, pane: p, row: row}) {
-		// The first click left the focus and the cursor here.
+	cursor := m.list.cursor
+	if p == paneSidebar {
+		cursor = m.sidebar.cursor
+	}
+	if m.doubled(click{screen: screenMain, pane: p, row: row, x: x, y: y}, cursor) && m.focus == p {
 		return m.handleKey(m.doubleClickKey(p))
 	}
-	prev := m.focus
+	prev, window := m.focus, m.layoutFocus()
 	m.focus = p
+	if p != prev {
+		m.held = held{on: true, focus: p, window: window}
+	}
 	var moved tea.Cmd
 	if onRow {
 		switch p {

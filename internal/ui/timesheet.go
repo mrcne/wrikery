@@ -277,7 +277,8 @@ func timesheetTitleW(width int) int {
 }
 
 // cellAt is the row and the day drawn at a cell of the grid, width is what View got.
-// The row after the last task row is the new task row, as for the cursor. The day is -1 beside the day columns.
+// The row after the last task row is the new task row, as for the cursor.
+// The day is -1 beside the day columns.
 // Nothing is under the header, the not synced line, the rule and the totals.
 func (t timesheetModel) cellAt(width, x, y int) (row, day int, ok bool) {
 	first := 1

@@ -137,13 +137,16 @@ The keys of the screens and the boxes are in their sections, these work on the m
 The keyboard reaches everything, the mouse is a second way to the rows.
 
 - A click gives the pane under the pointer the focus and puts the cursor on the row under it: a folder in the sidebar, a task in the list, a card on the board, a cell of the timesheet, a row of the changes, the inbox or the settings.
-- A double click does what enter does on that row. On a folder of the sidebar that holds other folders it opens and closes it.
-- The wheel scrolls the pane under the pointer, with the focus or without it. A list scrolls by moving its cursor three rows, the task detail by three lines.
+- A double click does what enter does on that row.
+  On a folder of the sidebar that holds other folders it opens and closes it.
+- The wheel scrolls the pane under the pointer, with the focus or without it.
+  A list scrolls by moving its cursor three rows, the task detail by three lines.
 
 While a box, the help, the search or a filter field is open the mouse does nothing, they are closed with the keys.
 
 A terminal hands every click to the app while this is on, so dragging no longer selects text.
-Hold shift while dragging to select as before, in the macOS terminals it is the option key.
+Hold shift while dragging to select as before.
+In iTerm2 it is the option key, and in the Terminal app of macOS the fn key.
 `mouse = false` under `[ui]` in the config file turns the mouse off, and so does the Mouse row on the settings screen, at once.
 
 ### The sidebar
@@ -569,7 +572,7 @@ The settings screen edits most of these keys in place and keeps the rest of the 
 | `[ui]` `theme` | auto, dark or light | the colors |
 | `[ui]` `accent` | a color | the highlight color |
 | `[ui]` `ascii` | true or false | replaces the drawing glyphs with plain characters on a terminal that cannot show them |
-| `[ui]` `mouse` | true or false, true by default | clicks and the wheel, see [The mouse](#the-mouse). False gives plain dragging back to the terminal's own text selection |
+| `[ui]` `mouse` | true or false, true by default | clicks and the wheel, see [The mouse](#the-mouse), false gives plain dragging back to the terminal's own text selection |
 | `[ui]` `hide_prefixes` | a list of strings, `["(MX)"]` | title prefixes the rows and cards leave out, for a project code every task starts with, the detail pane keeps the full title and the branch name `Y` copies leaves the prefix out too |
 | `[ui]` `branch_template` | default `{id}-{slug}` | the branch name that `Y` copies, `{id}` is the task's permalink number and `{slug}` its title lowercased and cut down to hyphen separated words |
 | `[oauth]` `client_id`, `redirect_uri`, `client_secret` | the values of an API app registered in Wrike | the app for the browser sign in, `redirect_uri` is `http://localhost:8731/callback` unless the app was registered with another address, and `client_secret` is asked for at the first run when it is not in the file |

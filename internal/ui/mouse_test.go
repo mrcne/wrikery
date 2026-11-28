@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,7 +355,8 @@ func TestClickOnTheTimesheetSelectsTheCell(t *testing.T) {
 		t.Errorf("a notch up put the cursor on row %d, want %d", m.timesheet.cursorRow, want)
 	}
 
-	// A double click is enter: the task opens beside the grid. A click on that pane hands it the keys as tab does, one on the grid takes them back.
+	// A double click is enter: the task opens beside the grid.
+	// A click on that pane hands it the keys as tab does, one on the grid takes them back.
 	m = clickOn(t, m, "Fix auth retry loop")
 	m = clickOn(t, m, "Fix auth retry loop")
 	if !m.timesheet.detailOpen || m.detail.task.Title != "Fix auth retry loop" {
@@ -367,5 +369,108 @@ func TestClickOnTheTimesheetSelectsTheCell(t *testing.T) {
 	m = clickOn(t, m, "Document error codes")
 	if m.timesheet.detailFocus || m.timesheet.cursorRow != row("Document error codes") || m.detail.task.Title != "Document error codes" {
 		t.Errorf("a click back on the grid: pane has the keys %v, row %d, pane shows %q", m.timesheet.detailFocus, m.timesheet.cursorRow, m.detail.task.Title)
+	}
+}
+
+// Below 120 columns two panes fit and they follow the focus.
+// A click must not slide them, or its second click lands on another pane.
+func TestClickKeepsThePanesWhereTheyAre(t *testing.T) {
+	m := pump(demoModel(t), tea.WindowSizeMsg{Width: 100, Height: 30})
+	node := m.selectedNode.id
+	visible := func() []pane { return m.layout().visible }
+	m = clickOn(t, m, "o   Bump dependencies")
+	m = clickOn(t, m, "o   Bump dependencies")
+	if m.focus != paneDetail || !slices.Equal(visible(), []pane{paneList, paneDetail}) {
+		t.Fatalf("after a double click the focus is on pane %d with panes %v on screen", m.focus, visible())
+	}
+	// The list is at the left edge now, and with the focus on it the window would slide back to sidebar and list.
+	m = clickOn(t, m, "o   Fix search ranking")
+	if m.focus != paneList || !slices.Equal(visible(), []pane{paneList, paneDetail}) || currentTitle(t, m) != "Fix search ranking" {
+		t.Fatalf("after the click: focus on pane %d, panes %v, the list on %q", m.focus, visible(), currentTitle(t, m))
+	}
+	m = clickOn(t, m, "o   Fix search ranking")
+	if m.focus != paneDetail || m.detail.task.Title != "Fix search ranking" || m.selectedNode.id != node {
+		t.Errorf("the second double click: focus on pane %d, the detail shows %q, the node went from %q to %q", m.focus, m.detail.task.Title, node, m.selectedNode.id)
+	}
+
+	// The window is held only until the focus moves on, then it follows the focus as it always did.
+	m = clickOn(t, m, "o   Bump dependencies")
+	m = pump(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if m.focus != paneSidebar || !slices.Equal(visible(), []pane{paneSidebar, paneList}) {
+		t.Fatalf("shift+tab from the held list: focus on pane %d, panes %v", m.focus, visible())
+	}
+	if m = pump(m, tea.KeyPressMsg{Code: tea.KeyTab}); m.focus != paneList || !slices.Equal(visible(), []pane{paneSidebar, paneList}) {
+		t.Errorf("tab back to the list: focus on pane %d, panes %v, want the window the keys give", m.focus, visible())
+	}
+}
+
+// On the board a side pane is drawn only while it has the focus, so a click on a card used to widen the board under the pointer.
+func TestClickOnACardKeepsTheDetailPaneBesideTheBoard(t *testing.T) {
+	m := pump(demoModel(t), tea.WindowSizeMsg{Width: 130, Height: 30})
+	m = pump(m, typed("b"), tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.focus != paneDetail || !slices.Equal(m.layout().visible, []pane{paneBoard, paneDetail}) {
+		t.Fatalf("enter on the board: focus on pane %d, panes %v", m.focus, m.layout().visible)
+	}
+	// The cell of another card, read off a copy that has the cursor on it.
+	target := (m.list.cursor + 1) % len(m.list.rows)
+	at := m
+	at.list.cursor = target
+	title := displayTitle(m.list.all[m.list.rows[target]].task.Title, m.theme.HidePrefixes)
+	word, _, _ := strings.Cut(title, " ")
+	x, y := cellOf(t, at, "> "+word)
+	m = clickAt(m, x+2, y)
+	if m.focus != paneBoard || m.list.cursor != target || !slices.Equal(m.layout().visible, []pane{paneBoard, paneDetail}) {
+		t.Fatalf("a click on %q: focus on pane %d, cursor on row %d (want %d), panes %v", title, m.focus, m.list.cursor, target, m.layout().visible)
+	}
+	if m = clickAt(m, x+2, y); m.focus != paneDetail || m.detail.task.Title != m.list.all[m.list.rows[target]].task.Title {
+		t.Errorf("the second click: focus on pane %d, the detail shows %q", m.focus, m.detail.task.Title)
+	}
+}
+
+// A double click is the second click on the row the cursor is still on.
+func TestDoubleClickNeedsTheCursorWhereTheFirstClickLeftIt(t *testing.T) {
+	m := demoModel(t)
+	// A notch of the wheel between the two clicks moves the cursor, so the second one is a first click on its row.
+	m = clickOn(t, m, "o   Fix search ranking")
+	m = wheelOn(t, m, "o   Fix search ranking", tea.MouseWheelDown)
+	if currentTitle(t, m) == "Fix search ranking" {
+		t.Fatal("the wheel did not move the cursor")
+	}
+	m = clickOn(t, m, "o   Fix search ranking")
+	if m.focus != paneList || currentTitle(t, m) != "Fix search ranking" {
+		t.Fatalf("a click after the wheel: focus on pane %d, the list on %q, want the row selected and nothing opened", m.focus, currentTitle(t, m))
+	}
+
+	// The list can scroll a line under the pointer after the first click: the first row of a section brings its divider into view.
+	// The second click then sits on another line, and still opens the row the first one chose.
+	m = pump(demoModel(t), tea.WindowSizeMsg{Width: 160, Height: 12})
+	m = clickOn(t, m, "My tasks")
+	for m.list.groupBy != groupFolder {
+		m = pump(m, typed("v"))
+	}
+	m.focus = paneSidebar
+	m.list.cursor, m.list.offset = m.list.groupStart[1]+1, m.list.visual(m.list.groupStart[1])
+	first := m.list.all[m.list.rows[m.list.groupStart[1]]].task
+	lay := m.layout().rects[paneList]
+	x, y := lay.x+8, lay.y+1
+	if row, ok := m.list.rowAt(0); !ok || row != m.list.groupStart[1] {
+		t.Fatalf("the window does not start on the first row of the second section: row %d, %v", row, ok)
+	}
+	m = clickAt(m, x, y)
+	if cur, _ := m.list.current(); cur.task.ID != first.ID || m.list.offset != m.list.visual(m.list.groupStart[1])-1 {
+		t.Fatalf("the click put the cursor on %q with the window at line %d, want %q and the divider in view", cur.task.Title, m.list.offset, first.Title)
+	}
+	if m = clickAt(m, x, y); m.focus != paneDetail || m.detail.task.ID != first.ID {
+		t.Errorf("the second click on the same cell: focus on pane %d, the detail shows %q, want %q open", m.focus, m.detail.task.Title, first.Title)
+	}
+}
+
+func TestClickOnABorderOfAScreenSelectsNothing(t *testing.T) {
+	m := pump(demoModel(t), typed("!"))
+	_, y := cellOf(t, m, "Bump error codes")
+	for _, x := range []int{0, m.width - 1} {
+		if got := clickAt(m, x, y); got.changes.cursor != m.changes.cursor {
+			t.Errorf("a click on the border at column %d moved the cursor to row %d", x, got.changes.cursor)
+		}
 	}
 }
