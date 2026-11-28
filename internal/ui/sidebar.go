@@ -552,6 +552,20 @@ func (s sidebarModel) Update(msg tea.KeyPressMsg) (sidebarModel, tea.Cmd) {
 	return s.afterMove(before, nil)
 }
 
+// rowAt is the row of the tree drawn on body line y, none on the filter line and under the last row.
+func (s sidebarModel) rowAt(y int) (int, bool) {
+	i := s.offset + y
+	return i, y >= 0 && y < s.rows(s.height) && i < len(s.visible)
+}
+
+// moveTo puts the cursor on a row as a key would have: the window follows and the list is told.
+func (s sidebarModel) moveTo(i int) (sidebarModel, tea.Cmd) {
+	before, _ := s.current()
+	s.cursor = max(0, min(i, len(s.visible)-1))
+	s.scroll()
+	return s.afterMove(before, nil)
+}
+
 // afterMove previews the node now under the cursor in the list, the same way lazygit follows the cursor.
 func (s sidebarModel) afterMove(before treeNode, cmd tea.Cmd) (sidebarModel, tea.Cmd) {
 	if cur, ok := s.current(); ok && cur.id != before.id {

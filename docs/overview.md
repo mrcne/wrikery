@@ -36,6 +36,7 @@ Reading:
 - a timesheet view of your own logged time, and a time budget against the logged time in the task detail
 - an inbox of the comments that mention you or land on tasks you follow
 - a changes screen with what went out over the last thirty days and the writes that failed
+- the mouse as a second way around: a click selects, the wheel scrolls, a double click opens
 
 Writing:
 
@@ -130,6 +131,27 @@ The keys of the screens and the boxes are in their sections, these work on the m
 | `R` | refresh from Wrike right away instead of waiting for the next poll, or go online after a confirm when the app was started offline |
 | `?` | every key for the current screen |
 | `q` | quit |
+
+### The mouse
+
+The keyboard reaches everything, the mouse is a second way to the rows.
+
+- A click gives the pane under the pointer the focus and puts the cursor on the row under it: a folder in the sidebar, a task in the list, a card on the board, a cell of the timesheet, a row of the changes, the inbox or the settings.
+- A double click does what enter does on that row.
+  On a folder of the sidebar that holds other folders it opens and closes it.
+- The wheel scrolls the pane under the pointer, with the focus or without it.
+  A list scrolls by moving its cursor three rows, the task detail by three lines.
+
+While a box, the help, the search or a filter field is open the mouse does nothing, they are closed with the keys.
+
+A click moves no pane.
+Where the panes follow the focus, below 120 columns and beside the board, they stay as they are after a click, so a second click finds the row where it was.
+The next key lays them out for the focus again, and esc does only that: the board gets its width back before a second esc leaves it.
+
+A terminal hands every click to the app while this is on, so dragging no longer selects text.
+Hold shift while dragging to select as before.
+In iTerm2 it is the option key, and in the Terminal app of macOS the fn key.
+`mouse = false` under `[ui]` in the config file turns the mouse off, and so does the Mouse row on the settings screen, at once.
 
 ### The sidebar
 
@@ -480,7 +502,7 @@ Enter on the pane goes to the task on the main screen with its folder selected, 
 | --- | --- | --- |
 | Signed in with | a permanent token, or the browser with the app's client id, a row that is there once a sign in is stored | says that `wrikery --logout` signs out and the next start asks for a new sign in |
 | Followed spaces and projects | the followed set | opens the Follow box |
-| Check Wrike every, Start offline, Theme, Accent, ASCII glyphs, Hidden title prefixes, Branch name template, Log level | the value the config file sets, with the key it has in the file | edits the value in place |
+| Check Wrike every, Start offline, Theme, Accent, ASCII glyphs, Mouse, Hidden title prefixes, Branch name template, Log level | the value the config file sets, with the key it has in the file | edits the value in place |
 | Wrike host | the data center, detected or picked, or the one the config file sets | says that the data center is set at the sign in, that `wrikery --logout` and a new sign in change it, or `host` in the config file, and names the file when the key is set |
 | Budget | where the budget comes from as the cache sees it: not set, the Effort field, with a note when the account has none, or the custom field with its type, with a note when the field is missing or of a type that cannot hold hours | says to set `budget.source` in the config file and start the app again |
 | Sidebar | whether the pane is shown or hidden | flips it, the same as `S` on the main screen |
@@ -554,6 +576,7 @@ The settings screen edits most of these keys in place and keeps the rest of the 
 | `[ui]` `theme` | auto, dark or light | the colors |
 | `[ui]` `accent` | a color | the highlight color |
 | `[ui]` `ascii` | true or false | replaces the drawing glyphs with plain characters on a terminal that cannot show them |
+| `[ui]` `mouse` | true or false, true by default | clicks and the wheel, see [The mouse](#the-mouse), false gives plain dragging back to the terminal's own text selection |
 | `[ui]` `hide_prefixes` | a list of strings, `["(MX)"]` | title prefixes the rows and cards leave out, for a project code every task starts with, the detail pane keeps the full title and the branch name `Y` copies leaves the prefix out too |
 | `[ui]` `branch_template` | default `{id}-{slug}` | the branch name that `Y` copies, `{id}` is the task's permalink number and `{slug}` its title lowercased and cut down to hyphen separated words |
 | `[oauth]` `client_id`, `redirect_uri`, `client_secret` | the values of an API app registered in Wrike | the app for the browser sign in, `redirect_uri` is `http://localhost:8731/callback` unless the app was registered with another address, and `client_secret` is asked for at the first run when it is not in the file |

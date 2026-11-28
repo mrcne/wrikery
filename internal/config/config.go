@@ -53,6 +53,9 @@ type UIConfig struct {
 	BranchTemplate string `toml:"branch_template"`
 	// HidePrefixes are title prefixes the rows and cards leave out, a project code every task starts with for example.
 	HidePrefixes []string `toml:"hide_prefixes"`
+	// Mouse lets a click select a row and the wheel scroll.
+	// While it is on the terminal selects text itself only with a modifier held, shift in most terminals.
+	Mouse bool `toml:"mouse"`
 }
 
 var levels = map[string]slog.Level{
@@ -69,7 +72,7 @@ func defaults() Config {
 		LogLevel:     "info",
 		PollInterval: 60 * time.Second,
 		OAuth:        OAuthConfig{RedirectURI: defaultRedirectURI},
-		UI:           UIConfig{Theme: "auto", BranchTemplate: defaultBranchTemplate},
+		UI:           UIConfig{Theme: "auto", BranchTemplate: defaultBranchTemplate, Mouse: true},
 	}
 }
 

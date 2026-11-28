@@ -166,6 +166,7 @@ func (s settingsModel) rows() []settingRow {
 		{group: "Interface", label: "Theme", value: theme, key: "ui.theme", kind: rowChoice, edit: fileTheme, choices: []string{"auto", "dark", "light"}},
 		{group: "Interface", label: "Accent", value: orText(ui.Accent, "default"), key: "ui.accent", kind: rowText, edit: ui.Accent},
 		{group: "Interface", label: "ASCII glyphs", value: fmt.Sprint(ui.ASCII), key: "ui.ascii", kind: rowBool, edit: fmt.Sprint(ui.ASCII), choices: yesNo},
+		{group: "Interface", label: "Mouse", value: fmt.Sprint(ui.Mouse), key: "ui.mouse", kind: rowBool, edit: fmt.Sprint(ui.Mouse), choices: yesNo},
 		{group: "Interface", label: "Hidden title prefixes", value: orText(prefixes, "none"), key: "ui.hide_prefixes", kind: rowText, edit: prefixes},
 		{group: "Interface", label: "Branch name template", value: ui.BranchTemplate, key: "ui.branch_template", kind: rowText, edit: ui.BranchTemplate},
 		{group: "Logging", label: "Log level", value: s.cfg.LogLevel, key: "log_level", kind: rowChoice, edit: s.cfg.LogLevel, choices: []string{"debug", "info", "warn", "error"}},
@@ -316,6 +317,25 @@ func (s settingsModel) editedValue() (any, error) {
 		return prefixes, nil
 	}
 	return text, nil
+}
+
+// rowAt is the row drawn on body line y, none on the name of a group and on the blank line above it.
+func (s settingsModel) rowAt(y int) (int, bool) {
+	line, group := 0, ""
+	for i, row := range s.rows() {
+		if row.group != group {
+			if group != "" {
+				line++
+			}
+			group = row.group
+			line++
+		}
+		if line == y {
+			return i, true
+		}
+		line++
+	}
+	return 0, false
 }
 
 func (s settingsModel) View(th Theme, width, height int) string {

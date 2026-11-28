@@ -166,6 +166,8 @@ type Model struct {
 	pendingDate    string // date a new timesheet entry is for, set while search stands in as its task picker
 	threadAsked    string // the task whose thread was asked for, so a reload does not ask again while it stays selected
 	threadWanted   string // the task enter asked for before its detail loaded, asked for when the load lands
+	lastClick      click  // what the last click landed on, a second one there in time is a double click
+	held           held
 }
 
 func New(o Options) Model {
@@ -262,11 +264,25 @@ func (m Model) panes() []pane {
 	return order
 }
 
-func (m Model) layout() layout {
-	if m.shape == shapeBoard {
-		return computeBoardLayout(m.width, m.height-1, m.focus, m.sidebar.width())
+// layout is where the panes of the main screen are.
+func (m Model) layout() layout { return m.layoutFor(m.layoutFocus()) }
+
+// layoutFocus is the pane the panes are laid out for: the focused one, except after a click, see held.
+func (m Model) layoutFocus() pane {
+	if m.held.on && m.held.focus == m.focus {
+		// A resize or a hidden sidebar can take the focused pane out of the window the click held.
+		if lay := m.layoutFor(m.held.window); slices.Contains(lay.visible, m.focus) {
+			return m.held.window
+		}
 	}
-	return computeLayout(m.width, m.height-1, m.focus, m.sidebar.width(), m.panes())
+	return m.focus
+}
+
+func (m Model) layoutFor(focus pane) layout {
+	if m.shape == shapeBoard {
+		return computeBoardLayout(m.width, m.height-1, focus, m.sidebar.width())
+	}
+	return computeLayout(m.width, m.height-1, focus, m.sidebar.width(), m.panes())
 }
 
 func (m Model) Init() tea.Cmd {
@@ -274,6 +290,15 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.held.on && m.held.focus != m.focus {
+		// The focus went on from the pane a click had put it on, and from here the window follows the focus again.
+		m.held = held{}
+	}
+	if m.held.on && m.screen != screenMain {
+		// A request from the command line, a lost scope or a rejected token put another screen up with no key.
+		// The hold is the main screen's and ends with it, or the first esc on the new screen would be spent on panes nobody sees.
+		m.release()
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -285,9 +310,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		if m.release() && key.Matches(msg, m.keys.Back) {
+			// The panes a click held are let go, esc does no more than that: the pane beside the board closes before the board is left.
+			return m, nil
+		}
 		return m.handleKey(msg)
 	case tea.PasteMsg:
+		m.release()
 		return m.handlePaste(msg)
+	case tea.MouseClickMsg:
+		return m.handleClick(msg)
+	case tea.MouseWheelMsg:
+		return m.handleWheel(msg)
 	case SyncStateMsg:
 		return m.onSyncState(msg.State)
 	case setConfigMsg:
@@ -1842,6 +1876,10 @@ func (m Model) copyText(text, toast string) tea.Cmd {
 func (m Model) View() tea.View {
 	v := tea.NewView(m.frame())
 	v.AltScreen = true
+	if m.opts.Config.UI.Mouse {
+		// Cell motion is the least bubbletea offers: clicks, releases and the wheel, and motion only with a button held.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

@@ -322,3 +322,17 @@ func TestLoadReadsAndChecksTheBudgetTable(t *testing.T) {
 		}
 	}
 }
+
+// The mouse is on unless the file says otherwise, the one bool of the table that starts as true.
+func TestMouseIsOnByDefault(t *testing.T) {
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+	if err != nil || !cfg.UI.Mouse {
+		t.Errorf("without a file: mouse %v, %v", cfg.UI.Mouse, err)
+	}
+	if cfg, err = config.Load(writeConfig(t, "[ui]\ntheme = \"dark\"\n")); err != nil || !cfg.UI.Mouse {
+		t.Errorf("with a ui table that does not name it: mouse %v, %v", cfg.UI.Mouse, err)
+	}
+	if cfg, err = config.Load(writeConfig(t, "[ui]\nmouse = false\n")); err != nil || cfg.UI.Mouse {
+		t.Errorf("with mouse = false: mouse %v, %v", cfg.UI.Mouse, err)
+	}
+}

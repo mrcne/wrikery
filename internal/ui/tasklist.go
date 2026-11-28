@@ -385,6 +385,24 @@ func (l taskListModel) Update(msg tea.KeyPressMsg) (taskListModel, tea.Cmd) {
 	return l.afterMove(before, nil)
 }
 
+// rowAt is the row drawn on body line y, none on a section line, on the line under the rows and past the last row.
+func (l taskListModel) rowAt(y int) (int, bool) {
+	lines := l.lines()
+	i := l.offset + y
+	if y < 0 || y >= l.listHeight() || i >= len(lines) || lines[i].row < 0 {
+		return 0, false
+	}
+	return lines[i].row, true
+}
+
+// moveTo puts the cursor on a row as a key would have: the window follows and the root is told.
+func (l taskListModel) moveTo(p int) (taskListModel, tea.Cmd) {
+	before, _ := l.current()
+	l.cursor = max(0, min(p, len(l.rows)-1))
+	l.scroll()
+	return l.afterMove(before, nil)
+}
+
 // afterMove tells the root when the selected task changed so the detail pane follows the cursor.
 func (l taskListModel) afterMove(before taskRow, cmd tea.Cmd) (taskListModel, tea.Cmd) {
 	if cur, ok := l.current(); ok && cur.task.ID != before.task.ID {
