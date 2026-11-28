@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -288,7 +287,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.PasteMsg:
-		return m.handlePaste(msg.Content)
+		return m.handlePaste(msg)
 	case SyncStateMsg:
 		return m.onSyncState(msg.State)
 	case setConfigMsg:
@@ -1277,47 +1276,33 @@ func (m *Model) openDialog(d dialog) {
 	m.overlay = overlayDialog
 }
 
-// textFocus says whether a text field has the keys.
-// A box is named here when it has one, so a new box takes no paste until somebody adds it.
-func (m Model) textFocus() bool {
+// handlePaste hands pasted text to the field that has the keys, as a paste and not as key presses, so no letter of it can run a binding.
+// It follows the order handleKey gives the keys away in, and where no field has them the paste is dropped.
+func (m Model) handlePaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
 	switch {
 	case m.overlay == overlayDialog:
-		switch m.dialog.(type) {
-		case titleDialog, createDialog, timelogDialog, datesDialog, budgetDialog, commentDialog,
-			actionsDialog, foldersDialog, assigneeDialog, scopesDialog, filterDialog:
-			return true
+		if t, ok := m.dialog.(typer); ok {
+			m.dialog, cmd = t.typed(msg)
 		}
-		return false
 	case m.overlay == overlaySearch:
-		return true
+		m.search, cmd = m.search.typed(msg)
 	case m.overlay != overlayNone:
-		return false
 	case m.screen == screenFirstRun:
-		return m.firstRun.step == stepSignIn
-	case m.screen == screenSettings && m.settings.editing:
-		return m.settings.choices == nil
+		m.firstRun, cmd = m.firstRun.typed(msg)
+	case m.list.filtering:
+		m.list, cmd = m.list.typed(msg)
+		if m.shape == shapeBoard {
+			m.board.fit(&m.list, m.theme.HidePrefixes)
+		}
+		m.clearIfListEmpty()
+	case m.sidebar.filtering:
+		m.sidebar, cmd = m.sidebar.typed(msg)
+		m.syncPaneSizes()
+	case m.screen == screenSettings:
+		m.settings, cmd = m.settings.typed(msg)
 	}
-	return m.typing()
-}
-
-// handlePaste hands pasted text to the field that has the keys, down the path of a key press, the fields and what follows a change in them are built on that path.
-// Without such a field the text is dropped, as key presses it would run whatever its letters are bound to.
-func (m Model) handlePaste(text string) (tea.Model, tea.Cmd) {
-	if text == "" || !m.textFocus() {
-		return m, nil
-	}
-	// One key press can carry the whole text, but then the text is its name, and a paste of the word enter would be the enter key to every binding.
-	// No name of a key is long or has a space in it, so only a short paste without one is typed rune by rune.
-	if utf8.RuneCountInString(text) > 32 || strings.ContainsAny(text, " \t\n") && utf8.RuneCountInString(text) > 1 {
-		return m.handleKey(tea.KeyPressMsg{Code: tea.KeyExtended, Text: text})
-	}
-	var model tea.Model = m
-	var cmds []tea.Cmd
-	for _, r := range text {
-		next, cmd := model.(Model).handleKey(tea.KeyPressMsg{Code: r, Text: string(r)})
-		model, cmds = next, append(cmds, cmd)
-	}
-	return model, tea.Batch(cmds...)
+	return m, cmd
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {

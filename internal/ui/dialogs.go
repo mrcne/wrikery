@@ -16,6 +16,11 @@ type dialog interface {
 	View(th Theme, width, height int) string
 }
 
+// typer is a box with a text field. typed takes what the keys of the box left over, and a paste, which is text for the field and never a key.
+type typer interface {
+	typed(msg tea.Msg) (dialog, tea.Cmd)
+}
+
 type closeDialogMsg struct{}
 
 // dateHint names the day a date field reads to, so a wrong reading shows before it is saved.
@@ -68,6 +73,10 @@ func (d commentDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 		}
 		return d, tea.Batch(intent(submitCommentMsg{taskID: d.taskID, text: text}), intent(closeDialogMsg{}))
 	}
+	return d.typed(msg)
+}
+
+func (d commentDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
 	var cmd tea.Cmd
 	d.ta, cmd = d.ta.Update(msg)
 	return d, cmd

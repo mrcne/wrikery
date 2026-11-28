@@ -107,12 +107,17 @@ func (s searchModel) Update(msg tea.Msg) (searchModel, tea.Cmd) {
 			}
 			return s, nil
 		}
-		var cmd tea.Cmd
-		s.input, cmd = s.input.Update(msg)
-		s.seq++
-		return s, tea.Batch(cmd, intent(runSearchMsg{seq: s.seq, query: s.input.Value()}))
+		return s.typed(msg)
 	}
 	return s, nil
+}
+
+// typed feeds the query with a key the box has no use for, or with a paste, and asks for the hits of the new query.
+func (s searchModel) typed(msg tea.Msg) (searchModel, tea.Cmd) {
+	var cmd tea.Cmd
+	s.input, cmd = s.input.Update(msg)
+	s.seq++
+	return s, tea.Batch(cmd, intent(runSearchMsg{seq: s.seq, query: s.input.Value()}))
 }
 
 // hitsDrawn is how many hits the box draws: the visible rows, one fewer when the reach row needs the last line,

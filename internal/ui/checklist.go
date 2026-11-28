@@ -145,6 +145,11 @@ func (c *checklist) update(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
+	return c.typed(msg)
+}
+
+// typed feeds the filter with a key the list has no use for, or with a paste.
+func (c *checklist) typed(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	c.filter, cmd = c.filter.Update(msg)
 	c.applyFilter()

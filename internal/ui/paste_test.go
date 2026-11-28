@@ -40,20 +40,40 @@ func TestPasteKeepsTheLinesOfAComment(t *testing.T) {
 	}
 }
 
-// Space ticks a row of a checklist, a pasted name with a space in it only narrows the list.
-func TestPasteWithASpaceTicksNothingInAChecklist(t *testing.T) {
-	m := demoModel(t)
-	m = pump(m, typed("a"))
-	if _, ok := m.dialog.(assigneeDialog); !ok {
-		t.Fatalf("a opened %T, want the assignee box", m.dialog)
+// Space ticks a row of a checklist and a letter can be a key of a box, a paste is neither: it only narrows the list, a lone space included.
+func TestPasteTicksNothingInAChecklist(t *testing.T) {
+	for _, text := range []string{"ada nowak", " ", "j"} {
+		m := demoModel(t)
+		m = pump(m, typed("a"))
+		if _, ok := m.dialog.(assigneeDialog); !ok {
+			t.Fatalf("a opened %T, want the assignee box", m.dialog)
+		}
+		cursor := m.dialog.(assigneeDialog).list.cursor
+		m = pump(m, tea.PasteMsg{Content: text})
+		list := m.dialog.(assigneeDialog).list
+		if got := list.filter.Value(); got != text {
+			t.Errorf("after a paste of %q the filter holds %q", text, got)
+		}
+		if add, remove := list.diff(); len(add)+len(remove) != 0 || (text == " " && list.cursor != cursor) {
+			t.Errorf("the paste of %q ticked rows or moved the cursor: add %v, remove %v", text, add, remove)
+		}
 	}
-	m = pump(m, tea.PasteMsg{Content: "ada nowak"})
-	list := m.dialog.(assigneeDialog).list
-	if got := list.filter.Value(); got != "ada nowak" {
-		t.Errorf("the filter holds %q", got)
+}
+
+// On the data center row of the first run h, l, k, j and space are keys. A pasted token that starts with them is still a token, whole in its field.
+func TestPasteOnTheDataCenterRowIsTheToken(t *testing.T) {
+	opts := rootTestOptions(t)
+	opts.FirstRun = true
+	opts.DataCenters = []string{"www.wrike.com", "app-eu.wrike.com"}
+	m := pump(New(opts), tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = pump(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if !m.firstRun.onRow {
+		t.Fatal("down did not reach the data center row")
 	}
-	if add, remove := list.diff(); len(add)+len(remove) != 0 {
-		t.Errorf("the paste ticked rows: add %v, remove %v", add, remove)
+	pick := m.firstRun.pick
+	m = pump(m, tea.PasteMsg{Content: "lkqwe12345"})
+	if got := m.firstRun.input.Value(); got != "lkqwe12345" || m.firstRun.pick != pick || m.firstRun.onRow {
+		t.Errorf("the token field holds %q, the pick went from %d to %d, on the row %v", got, pick, m.firstRun.pick, m.firstRun.onRow)
 	}
 }
 

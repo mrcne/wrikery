@@ -103,6 +103,12 @@ func (d foldersDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 	return d, cmd
 }
 
+func (d foldersDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	cmd := d.list.typed(msg)
+	d.errText = ""
+	return d, cmd
+}
+
 // plan is the first line of the box: what enter does right now, so a move and an apply cannot be mistaken for each other.
 func (d foldersDialog) plan() string {
 	add, remove := d.list.diff()

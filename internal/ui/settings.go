@@ -265,6 +265,14 @@ func (s settingsModel) updateEdit(msg tea.KeyPressMsg) (settingsModel, tea.Cmd) 
 		}
 		return s, nil
 	}
+	return s.typed(msg)
+}
+
+// typed feeds the field of an open text row, a row of choices has no field.
+func (s settingsModel) typed(msg tea.Msg) (settingsModel, tea.Cmd) {
+	if !s.editing || s.saving || s.choices != nil {
+		return s, nil
+	}
 	var cmd tea.Cmd
 	s.input, cmd = s.input.Update(msg)
 	return s, cmd

@@ -57,6 +57,13 @@ func (d budgetDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 		d.done = true
 		return d, tea.Batch(intent(submitBudgetMsg{taskID: d.taskID, hours: hours}), intent(closeDialogMsg{}))
 	}
+	return d.typed(msg)
+}
+
+func (d budgetDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	if d.done {
+		return d, nil
+	}
 	var cmd tea.Cmd
 	d.input, cmd = d.input.Update(msg)
 	d.errText = ""

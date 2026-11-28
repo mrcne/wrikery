@@ -68,6 +68,10 @@ func (d datesDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 		}
 		return d, tea.Batch(intent(submitDatesMsg{taskID: d.taskID, dates: DatesFrom(start, due, d.milestone)}), intent(closeDialogMsg{}))
 	}
+	return d.typed(msg)
+}
+
+func (d datesDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
 	var cmd tea.Cmd
 	d.inputs[d.focus], cmd = d.inputs[d.focus].Update(msg)
 	d.errText = ""

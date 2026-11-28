@@ -41,6 +41,10 @@ func (d titleDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 		}
 		return d, tea.Batch(intent(submitTitleMsg{taskID: d.taskID, title: title}), intent(closeDialogMsg{}))
 	}
+	return d.typed(msg)
+}
+
+func (d titleDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
 	d.errText = ""
 	var cmd tea.Cmd
 	d.input, cmd = d.input.Update(msg)

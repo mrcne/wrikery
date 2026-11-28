@@ -145,6 +145,11 @@ func (d filterDialog) filter() rowFilter {
 	return f
 }
 
+func (d filterDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	cmd := d.list.typed(msg)
+	return d, cmd
+}
+
 func (d filterDialog) View(th Theme, width, height int) string {
 	width = min(width, 50)
 	// Border, filter, blank, blank and the hint take six lines and every section a header, the rest is the list, fourteen rows at most.

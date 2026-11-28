@@ -435,6 +435,17 @@ func (s sidebarModel) crumb(n treeNode) string {
 	return strings.Join(titles, " / ")
 }
 
+// typed feeds the filter field with a key or a paste and narrows the tree to the new text.
+func (s sidebarModel) typed(msg tea.Msg) (sidebarModel, tea.Cmd) {
+	before, _ := s.current()
+	var cmd tea.Cmd
+	s.filter, cmd = s.filter.Update(msg)
+	s.rebuild()
+	s.cursorToFirstMatch(before.id)
+	s.scroll()
+	return s.afterMove(before, cmd)
+}
+
 func (s sidebarModel) Update(msg tea.KeyPressMsg) (sidebarModel, tea.Cmd) {
 	before, _ := s.current()
 	if s.filtering {
@@ -452,12 +463,7 @@ func (s sidebarModel) Update(msg tea.KeyPressMsg) (sidebarModel, tea.Cmd) {
 			s.filtering = false
 			s.filter.Blur()
 		default:
-			var cmd tea.Cmd
-			s.filter, cmd = s.filter.Update(msg)
-			s.rebuild()
-			s.cursorToFirstMatch(before.id)
-			s.scroll()
-			return s.afterMove(before, cmd)
+			return s.typed(msg)
 		}
 		s.scroll()
 		return s.afterMove(before, nil)

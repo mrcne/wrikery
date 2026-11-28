@@ -110,6 +110,11 @@ func (d scopesDialog) plan() string {
 	return "nothing to change"
 }
 
+func (d scopesDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	cmd := d.list.typed(msg)
+	return d, cmd
+}
+
 func (d scopesDialog) View(th Theme, width, height int) string {
 	width = min(width, 60)
 	muted := lipgloss.NewStyle().Foreground(th.Muted)

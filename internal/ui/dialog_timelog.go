@@ -136,6 +136,10 @@ func (d timelogDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 		// Revisit once the outbox payload can carry an explicit "clear this field" marker.
 		return d, tea.Batch(intent(submitTimelogMsg{taskID: d.taskID, timelogID: d.timelogID, hours: hours, date: date, comment: strings.TrimSpace(d.inputs[2].Value())}), intent(closeDialogMsg{}))
 	}
+	return d.typed(msg)
+}
+
+func (d timelogDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
 	var cmd tea.Cmd
 	before := d.inputs[d.focus].Value()
 	d.inputs[d.focus], cmd = d.inputs[d.focus].Update(msg)

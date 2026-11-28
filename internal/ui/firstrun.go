@@ -167,9 +167,7 @@ func (f firstRunModel) handleKey(msg tea.KeyPressMsg) (firstRunModel, tea.Cmd) {
 		if msg.String() == "enter" {
 			return f.submitToken()
 		}
-		var cmd tea.Cmd
-		f.input, cmd = f.input.Update(msg)
-		return f, cmd
+		return f.typed(msg)
 	case stepScopes:
 		switch {
 		case key.Matches(msg, f.keys.Down):
@@ -215,7 +213,7 @@ func (f firstRunModel) submitToken() (firstRunModel, tea.Cmd) {
 // handleRowKey is the data center row: up returns to the token field, left, right and space cycle the pick,
 // enter submits the token with it and tab keeps the switch to the browser box.
 // Text goes to the token field, which takes the focus back: a token pasted while the row has the focus must not vanish.
-// A paste arrives as one key of many runes, so h, l and k as single letters are the row's and a token starting with one is not.
+// A paste goes to the token field as a paste, so h, l and k are the row's keys and a pasted token that starts with one of them is whole.
 func (f firstRunModel) handleRowKey(msg tea.KeyPressMsg) (firstRunModel, tea.Cmd) {
 	switch {
 	case key.Matches(msg, f.keys.Up):
@@ -235,13 +233,29 @@ func (f firstRunModel) handleRowKey(msg tea.KeyPressMsg) (firstRunModel, tea.Cmd
 		f.useToken, f.onRow, f.errText = false, false, ""
 		f.focus()
 	case msg.Text != "":
-		f.onRow = false
-		f.focus()
-		var cmd tea.Cmd
-		f.input, cmd = f.input.Update(msg)
-		return f, cmd
+		return f.typed(msg)
 	}
 	return f, nil
+}
+
+// typed feeds the field of the sign in step that has the keys: the address field while the browser is out, the secret before that, else the token.
+// The token field takes the focus back from the data center row.
+func (f firstRunModel) typed(msg tea.Msg) (firstRunModel, tea.Cmd) {
+	var cmd tea.Cmd
+	switch {
+	case f.step != stepSignIn:
+	case f.browser && !f.useToken && f.signIn != nil:
+		f.paste, cmd = f.paste.Update(msg)
+	case f.browser && !f.useToken:
+		f.secret, cmd = f.secret.Update(msg)
+	default:
+		if f.onRow {
+			f.onRow = false
+			f.focus()
+		}
+		f.input, cmd = f.input.Update(msg)
+	}
+	return f, cmd
 }
 
 // pickedHost is what the hook gets: empty for detection, and empty with a config host as well, the config wins in the hook anyway.
@@ -290,9 +304,7 @@ func (f firstRunModel) handleBrowserKey(msg tea.KeyPressMsg) (firstRunModel, tea
 			// The address breaks across lines inside the box, so a click on it in the terminal gets one line.
 			return f, intent(firstRunCopyAddressMsg{address: f.signIn.URL})
 		}
-		var cmd tea.Cmd
-		f.paste, cmd = f.paste.Update(msg)
-		return f, cmd
+		return f.typed(msg)
 	}
 	switch msg.String() {
 	case "tab":
@@ -316,9 +328,7 @@ func (f firstRunModel) handleBrowserKey(msg tea.KeyPressMsg) (firstRunModel, tea
 		f.verifying, f.errText = true, ""
 		return f, tea.Batch(intent(firstRunStartSignInMsg{attempt: f.attempt, secret: secret}), f.spinner.Tick)
 	}
-	var cmd tea.Cmd
-	f.secret, cmd = f.secret.Update(msg)
-	return f, cmd
+	return f.typed(msg)
 }
 
 // mergePicker rebuilds the checklist from the store and keeps what the user already ticked.

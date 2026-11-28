@@ -111,9 +111,22 @@ func (d createDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
 			intent(submitCreateMsg{folderID: d.folderID, title: title, where: d.crumbs[d.folderID], assignMe: d.mine}),
 			intent(closeDialogMsg{}))
 	}
+	if d.field == fieldFolder {
+		d.errText = ""
+		cmd := d.folders.update(msg)
+		return d, cmd
+	}
+	return d.typed(msg)
+}
+
+// typed feeds the field that has the keys, the title or the filter of the folder list.
+func (d createDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	if d.done {
+		return d, nil
+	}
 	d.errText = ""
 	if d.field == fieldFolder {
-		cmd := d.folders.update(msg)
+		cmd := d.folders.typed(msg)
 		return d, cmd
 	}
 	var cmd tea.Cmd
