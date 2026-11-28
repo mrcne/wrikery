@@ -474,3 +474,40 @@ func TestClickOnABorderOfAScreenSelectsNothing(t *testing.T) {
 		}
 	}
 }
+
+// The panes are held for the mouse only. The next key lays them out for the focus again, so the board is not left narrow behind a click.
+func TestTheNextKeyLetsGoOfTheHeldPanes(t *testing.T) {
+	m := pump(demoModel(t), tea.WindowSizeMsg{Width: 160, Height: 30})
+	m = pump(m, typed("b"), tea.KeyPressMsg{Code: tea.KeyEnter})
+	wide := m.width - 2
+	x, y := cellOf(t, m, "> ")
+	held := clickAt(m, x+2, y)
+	if held.focus != paneBoard || !slices.Equal(held.layout().visible, []pane{paneBoard, paneDetail}) || held.board.width == wide {
+		t.Fatalf("a click on a card beside the detail: focus on pane %d, panes %v, board %d cells wide", held.focus, held.layout().visible, held.board.width)
+	}
+	if m = pump(held, typed("j")); !slices.Equal(m.layout().visible, []pane{paneBoard}) || m.board.width != wide {
+		t.Errorf("after j the panes are %v and the board is %d cells wide, want the board alone at %d", m.layout().visible, m.board.width, wide)
+	}
+	// Esc gives the board its width back and leaves the board up, the second esc leaves it as it always did.
+	m = pump(held, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.shape != shapeBoard || m.focus != paneBoard || !slices.Equal(m.layout().visible, []pane{paneBoard}) || m.board.width != wide {
+		t.Fatalf("esc on the held board: shape %d, focus on pane %d, panes %v, board %d cells wide", m.shape, m.focus, m.layout().visible, m.board.width)
+	}
+	if m = pump(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.shape != shapeList {
+		t.Errorf("the second esc left shape %d, want the list", m.shape)
+	}
+
+	// The second click of a double click is no key: the panes stay until the focus has moved, no frame shows them slid.
+	m = pump(demoModel(t), tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = pump(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = clickOn(t, m, "o   Fix search ranking")
+	x, y = cellOf(t, m, "o   Fix search ranking")
+	next, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if got := next.(Model).layout().visible; !slices.Equal(got, []pane{paneList, paneDetail}) {
+		t.Errorf("between the second click and the focus it moves, the panes are %v", got)
+	}
+	// A key in the list lets the window go back to where the keys put it.
+	if m = pump(m, typed("j")); !slices.Equal(m.layout().visible, []pane{paneSidebar, paneList}) {
+		t.Errorf("after j on the held list the panes are %v, want sidebar and list", m.layout().visible)
+	}
+}

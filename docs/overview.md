@@ -144,6 +144,10 @@ The keyboard reaches everything, the mouse is a second way to the rows.
 
 While a box, the help, the search or a filter field is open the mouse does nothing, they are closed with the keys.
 
+A click moves no pane.
+Where the panes follow the focus, below 120 columns and beside the board, they stay as they are after a click, so a second click finds the row where it was.
+The next key lays them out for the focus again, and esc does only that: the board gets its width back before a second esc leaves it.
+
 A terminal hands every click to the app while this is on, so dragging no longer selects text.
 Hold shift while dragging to select as before.
 In iTerm2 it is the option key, and in the Terminal app of macOS the fn key.

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,10 +25,22 @@ type click struct {
 // held keeps the panes where they are after a click.
 // Below 120 columns not every pane fits and the ones that do follow the focus, on the board a side pane is drawn only while it has it.
 // A click gives the focus to a pane that is on screen, and laid out for that pane the window could slide and take the row away from under the pointer,
-// so the panes stay laid out for window until the focus moves on from focus.
+// so the panes stay laid out for window until the focus moves on from focus, or until the next key.
+// The second click of a double click and a drag need the row where it was, a key does not, and the keys lay the panes out as they always did.
 type held struct {
 	on            bool
 	focus, window pane
+}
+
+// release lets go of the panes a click held, and says whether that moved a pane.
+func (m *Model) release() bool {
+	if !m.held.on {
+		return false
+	}
+	before := m.layout().visible
+	m.held = held{}
+	m.syncPaneSizes()
+	return !slices.Equal(before, m.layout().visible)
 }
 
 var (

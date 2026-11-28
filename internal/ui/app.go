@@ -305,8 +305,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		if m.release() && key.Matches(msg, m.keys.Back) {
+			// The panes a click held are let go, esc does no more than that: the pane beside the board closes before the board is left.
+			return m, nil
+		}
 		return m.handleKey(msg)
 	case tea.PasteMsg:
+		m.release()
 		return m.handlePaste(msg)
 	case tea.MouseClickMsg:
 		return m.handleClick(msg)
