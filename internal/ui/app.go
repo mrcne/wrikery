@@ -294,6 +294,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The focus went on from the pane a click had put it on, and from here the window follows the focus again.
 		m.held = held{}
 	}
+	if m.held.on && m.screen != screenMain {
+		// A request from the command line, a lost scope or a rejected token put another screen up with no key.
+		// The hold is the main screen's and ends with it, or the first esc on the new screen would be spent on panes nobody sees.
+		m.release()
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

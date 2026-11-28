@@ -475,7 +475,8 @@ func TestClickOnABorderOfAScreenSelectsNothing(t *testing.T) {
 	}
 }
 
-// The panes are held for the mouse only. The next key lays them out for the focus again, so the board is not left narrow behind a click.
+// The panes are held for the mouse only.
+// The next key lays them out for the focus again, so the board is not left narrow behind a click.
 func TestTheNextKeyLetsGoOfTheHeldPanes(t *testing.T) {
 	m := pump(demoModel(t), tea.WindowSizeMsg{Width: 160, Height: 30})
 	m = pump(m, typed("b"), tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -487,6 +488,10 @@ func TestTheNextKeyLetsGoOfTheHeldPanes(t *testing.T) {
 	}
 	if m = pump(held, typed("j")); !slices.Equal(m.layout().visible, []pane{paneBoard}) || m.board.width != wide {
 		t.Errorf("after j the panes are %v and the board is %d cells wide, want the board alone at %d", m.layout().visible, m.board.width, wide)
+	}
+	// A paste lets go as a key does, and with no field to take it that is all it does.
+	if m = pump(held, tea.PasteMsg{Content: "jjj"}); !slices.Equal(m.layout().visible, []pane{paneBoard}) || m.board.width != wide || m.list.cursor != held.list.cursor {
+		t.Errorf("after a paste the panes are %v, the board is %d cells wide and the cursor went from %d to %d", m.layout().visible, m.board.width, held.list.cursor, m.list.cursor)
 	}
 	// Esc gives the board its width back and leaves the board up, the second esc leaves it as it always did.
 	m = pump(held, tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -509,5 +514,37 @@ func TestTheNextKeyLetsGoOfTheHeldPanes(t *testing.T) {
 	// A key in the list lets the window go back to where the keys put it.
 	if m = pump(m, typed("j")); !slices.Equal(m.layout().visible, []pane{paneSidebar, paneList}) {
 		t.Errorf("after j on the held list the panes are %v, want sidebar and list", m.layout().visible)
+	}
+}
+
+// A screen or a box can come up with no key: a request from the command line, a lost scope.
+// The hold ends with the main screen, so the first esc there does what esc does there.
+func TestAScreenOpenedWithoutAKeyEndsTheHold(t *testing.T) {
+	held := func() Model {
+		m := pump(demoModel(t), tea.WindowSizeMsg{Width: 100, Height: 30})
+		m = pump(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = clickOn(t, m, "o   Fix search ranking")
+		if !m.held.on || !slices.Equal(m.layout().visible, []pane{paneList, paneDetail}) {
+			t.Fatalf("a click on the list beside the detail holds nothing: %+v, panes %v", m.held, m.layout().visible)
+		}
+		return m
+	}
+	m, r := control(t, held(), ControlMsg{Op: OpScreen, Screen: "changes"})
+	if r.Err != nil || m.screen != screenChanges {
+		t.Fatalf("the request answered %v and left screen %d", r.Err, m.screen)
+	}
+	if m = pump(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.screen != screenMain {
+		t.Errorf("the first esc on the changes screen left screen %d up, want the tasks", m.screen)
+	}
+	if got := m.layout().visible; !slices.Equal(got, []pane{paneSidebar, paneList}) {
+		t.Errorf("back on the tasks the panes are %v, want sidebar and list", got)
+	}
+
+	m = pump(held(), ScopesLostMsg{})
+	if _, ok := m.dialog.(scopesDialog); !ok || m.screen != screenSettings {
+		t.Fatalf("a lost scope opened %T on screen %d, want the follow box on the settings", m.dialog, m.screen)
+	}
+	if m = pump(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.dialog != nil {
+		t.Errorf("the first esc left the follow box open (%T)", m.dialog)
 	}
 }
