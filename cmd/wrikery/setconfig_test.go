@@ -77,3 +77,16 @@ func TestSetConfigRefusesAKeyTheRunningAppDoesNotApply(t *testing.T) {
 		t.Errorf("file = %q, want the host line written", got)
 	}
 }
+
+// The Mouse row of the settings screen saves a bool, and the running app takes it over at once.
+func TestSetConfigSwitchesTheMouse(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	a := &app{cfg: config.Config{PollInterval: time.Minute, LogLevel: "info", UI: config.UIConfig{Mouse: true}}, configFile: path, logLevel: new(slog.LevelVar)}
+	cfg, err := a.setConfig("ui.mouse", false)
+	if err != nil || cfg.UI.Mouse || a.cfg.UI.Mouse {
+		t.Fatalf("setConfig = %+v, %v, the running app has mouse %v", cfg.UI, err, a.cfg.UI.Mouse)
+	}
+	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "mouse = false") {
+		t.Errorf("the file does not turn the mouse off: %q", got)
+	}
+}

@@ -166,6 +166,7 @@ type Model struct {
 	pendingDate    string // date a new timesheet entry is for, set while search stands in as its task picker
 	threadAsked    string // the task whose thread was asked for, so a reload does not ask again while it stays selected
 	threadWanted   string // the task enter asked for before its detail loaded, asked for when the load lands
+	lastClick      click  // what the last click landed on, a second one there in time is a double click
 }
 
 func New(o Options) Model {
@@ -288,6 +289,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		return m.handlePaste(msg)
+	case tea.MouseClickMsg:
+		return m.handleClick(msg)
+	case tea.MouseWheelMsg:
+		return m.handleWheel(msg)
 	case SyncStateMsg:
 		return m.onSyncState(msg.State)
 	case setConfigMsg:
@@ -1842,6 +1847,10 @@ func (m Model) copyText(text, toast string) tea.Cmd {
 func (m Model) View() tea.View {
 	v := tea.NewView(m.frame())
 	v.AltScreen = true
+	if m.opts.Config.UI.Mouse {
+		// Cell motion is the least bubbletea offers: clicks, releases and the wheel, and motion only with a button held.
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

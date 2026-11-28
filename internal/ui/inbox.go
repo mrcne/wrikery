@@ -83,6 +83,16 @@ func (s *inboxModel) scroll() {
 	}
 }
 
+// rowAt is the row drawn on body line y, none under the last one. width is what View got, the text under the cursor's row wraps to it.
+func (s inboxModel) rowAt(width, y int) (int, bool) {
+	if len(s.rows) == 0 {
+		return 0, false
+	}
+	text := len(wrapText(s.rows[min(s.cursor, len(s.rows)-1)].row.Text, width-6, inboxTextLines))
+	i := rowUnder(y, s.offset, s.cursor, text)
+	return i, y >= 0 && i < len(s.rows) && i-s.offset < max(1, s.capacity())
+}
+
 func (s *inboxModel) move(n int) {
 	s.cursor = min(max(s.cursor+n, 0), max(len(s.rows)-1, 0))
 	s.scroll()

@@ -342,6 +342,25 @@ func (s *changesModel) scroll() {
 	}
 }
 
+// rowUnder is the row on body line y of a list whose cursor row draws extra lines of its own under itself.
+// Those lines belong to the cursor's row.
+func rowUnder(y, offset, cursor, extra int) int {
+	at := cursor - offset
+	switch {
+	case y <= at:
+		return offset + y
+	case y <= at+extra:
+		return cursor
+	}
+	return offset + y - extra
+}
+
+// rowAt is the row drawn on body line y, none under the last one.
+func (s changesModel) rowAt(y int) (int, bool) {
+	i := rowUnder(y, s.offset, s.cursor, 1)
+	return i, y >= 0 && i < len(s.rows) && i-s.offset < max(1, s.height-1)
+}
+
 // move puts the cursor n rows down, or up for a negative n, clamped to the list, and keeps it on screen.
 func (s *changesModel) move(n int) {
 	s.cursor = min(max(s.cursor+n, 0), max(len(s.rows)-1, 0))

@@ -397,6 +397,54 @@ func (b boardModel) fallback(l *taskListModel) int {
 	return 0
 }
 
+// cardAt is the card drawn at a cell of the board's body: none on the header row, between two columns, on the blank line between two cards and under the last card of a column.
+func (b boardModel) cardAt(l *taskListModel, hide []string, x, y int) (int, bool) {
+	if len(l.rows) == 0 || y < 1 || y > b.bodyHeight(l) {
+		return 0, false
+	}
+	g := buildGrid(l)
+	w := fitColumns(l.columns, b.width, b.firstCol, g.pos[min(max(l.cursor, 0), len(l.rows)-1)].col)
+	left := 0
+	if w.left > 0 || w.right > 0 {
+		left = 4
+	}
+	col := -1
+	for c := w.first; c <= w.last; c++ {
+		if x >= left && x < left+w.widths[c] {
+			col = c
+			break
+		}
+		left += w.widths[c] + columnGap
+	}
+	if col < 0 {
+		return 0, false
+	}
+	heights := cardHeights(l, g, w, hide)
+	line := b.offset + y - 1
+	for lane := range g.cells {
+		for _, p := range g.cells[lane][col] {
+			top, h := cardTop(l, g, heights, w, p), heights[p]
+			if g.idx[p] > 0 {
+				// The blank line above a card is counted to it and belongs to neither card.
+				top, h = top+1, h-1
+			}
+			if line >= top && line < top+h {
+				return p, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// moveTo puts the cursor on a card as a key would have: the window follows and the root is told.
+func (b boardModel) moveTo(l *taskListModel, hide []string, p int) (boardModel, tea.Cmd) {
+	before, _ := l.current()
+	l.cursor = p
+	b.fit(l, hide)
+	_, cmd := l.afterMove(before, nil)
+	return b, cmd
+}
+
 func (b boardModel) Update(msg tea.KeyPressMsg, l *taskListModel, hide []string) (boardModel, tea.Cmd) {
 	switch {
 	case key.Matches(msg, b.keys.Filter), key.Matches(msg, b.keys.ToggleDone):

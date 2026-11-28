@@ -266,16 +266,53 @@ func (t timesheetModel) Update(msg tea.KeyPressMsg) (timesheetModel, tea.Cmd) {
 	return t, nil
 }
 
+// timesheetCellW is the width of a day column and of the total.
+const timesheetCellW = 7
+
+// timesheetTitleW is what the titles get of the grid's width.
+// Four columns in front of them: the cursor mark, the same one the list and the sidebar draw, and the status glyph.
+// Two more before the Total column for the rule.
+func timesheetTitleW(width int) int {
+	return max(10, width-8*timesheetCellW-8)
+}
+
+// cellAt is the row and the day drawn at a cell of the grid, width is what View got.
+// The row after the last task row is the new task row, as for the cursor. The day is -1 beside the day columns.
+// Nothing is under the header, the not synced line, the rule and the totals.
+func (t timesheetModel) cellAt(width, x, y int) (row, day int, ok bool) {
+	first := 1
+	if t.unsynced() {
+		first++
+	}
+	shown := max(0, min(len(t.rows)-t.offset, t.visibleRows(t.height)))
+	if !t.loaded || y < first || y > first+shown {
+		return 0, 0, false
+	}
+	row, day = t.offset+y-first, -1
+	if y == first+shown {
+		row = len(t.rows)
+	}
+	if d := x - timesheetTitleW(width) - 6; d >= 0 && d < 7*timesheetCellW {
+		day = d / timesheetCellW
+	}
+	return row, day, true
+}
+
+// moveTo puts the cursor on a cell as the keys would have, a day of -1 leaves the day.
+func (t timesheetModel) moveTo(row, day int) timesheetModel {
+	t.cursorRow = max(0, min(row, len(t.rows)))
+	if day >= 0 {
+		t.cursorDay = day
+	}
+	t.scroll()
+	return t
+}
+
 func (t timesheetModel) View(th Theme, width, height int) string {
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
 	bold := lipgloss.NewStyle().Bold(true)
-	const cellW = 7
-	// Four columns in front of the titles: the cursor mark, the same one the list and the sidebar draw, and the status glyph.
-	// Two more before the Total column for the rule.
-	titleW := width - 8*cellW - 8
-	if titleW < 10 {
-		titleW = 10
-	}
+	const cellW = timesheetCellW
+	titleW := timesheetTitleW(width)
 	// A sum in the same h:mm form as a cell reads as an entry, so rules set the totals apart:
 	// a vertical one before the task totals on every row and one above the day totals.
 	// Layout and bold are all --no-color leaves, so the totals do not depend on a shade.

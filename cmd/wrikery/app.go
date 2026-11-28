@@ -122,6 +122,8 @@ func (a *app) setConfig(key string, value any) (config.Config, error) {
 		a.cfg.UI.Accent = cfg.UI.Accent
 	case "ui.ascii":
 		a.cfg.UI.ASCII = cfg.UI.ASCII
+	case "ui.mouse":
+		a.cfg.UI.Mouse = cfg.UI.Mouse
 	case "ui.hide_prefixes":
 		a.cfg.UI.HidePrefixes = cfg.UI.HidePrefixes
 	case "ui.branch_template":
