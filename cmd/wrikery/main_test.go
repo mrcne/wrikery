@@ -2,18 +2,22 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"flag"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/zalando/go-keyring"
 
 	"github.com/mrcne/wrikery/internal/cli"
 	"github.com/mrcne/wrikery/internal/config"
+	"github.com/mrcne/wrikery/internal/demo"
+	"github.com/mrcne/wrikery/internal/store"
 )
 
 func TestVersionLine(t *testing.T) {
@@ -141,8 +145,9 @@ func TestResolveThemeGivesDarkInAPipeAndKeepsAnExplicitTheme(t *testing.T) {
 		t.Errorf("auto in a pipe = %+v, want dark with the other fields kept", got)
 	}
 	// The background answer is pinned, or the test would send the query to the real terminal and accept either answer.
-	lipgloss.SetHasDarkBackground(false)
-	t.Cleanup(func() { lipgloss.SetHasDarkBackground(true) })
+	asked := darkBackground
+	darkBackground = func() bool { return false }
+	t.Cleanup(func() { darkBackground = asked })
 	if got := resolveTheme(config.UIConfig{Theme: "auto", ASCII: true}, true); got.Theme != "light" || !got.ASCII {
 		t.Errorf("auto on a light terminal = %+v, want light with the other fields kept", got)
 	}
@@ -325,5 +330,72 @@ func TestDemoSizeReadsTheEnvironment(t *testing.T) {
 		if _, _, err := demoSize(); err == nil || !strings.Contains(err.Error(), tc.names) {
 			t.Errorf("%q tasks, %q comments: err = %v, want one naming %s", tc.tasks, tc.comments, err, tc.names)
 		}
+	}
+}
+
+func TestWithoutColorTakesAnyValueOfNoColor(t *testing.T) {
+	for _, c := range []struct {
+		flag bool
+		env  map[string]string
+		want bool
+	}{
+		{env: nil, want: false},
+		{flag: true, want: true},
+		{env: map[string]string{"NO_COLOR": "1"}, want: true},
+		{env: map[string]string{"NO_COLOR": "yes"}, want: true},
+		{env: map[string]string{"NO_COLOR": "0"}, want: true}, // set and not empty, the value is not read
+		{env: map[string]string{"CLICOLOR": "0"}, want: true},
+		{env: map[string]string{"CLICOLOR": "0", "CLICOLOR_FORCE": "0"}, want: true},
+		{env: map[string]string{"CLICOLOR": "0", "CLICOLOR_FORCE": "1"}, want: false},
+		{env: map[string]string{"CLICOLOR": "1"}, want: false},
+	} {
+		if got := withoutColor(c.flag, func(key string) string { return c.env[key] }); got != c.want {
+			t.Errorf("flag %v, env %v: without color %v, want %v", c.flag, c.env, got, c.want)
+		}
+	}
+}
+
+// The styles are written at full color whatever stdout is, so a command in a pipe is plain only through the writer runCommand puts in front of it.
+func TestRunCommandWritesNoStyleCodesIntoAPipe(t *testing.T) {
+	isolate(t)
+	// These two force color into a pipe, which is what they are for, and one of them set outside would fail the test.
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	paths, _, err := setup("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(paths.DBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := demo.Seed(context.Background(), st, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	t.Cleanup(func() { os.Stdout = stdout })
+	// Read while the command writes, a list longer than the pipe's buffer would block it otherwise.
+	read := make(chan []byte, 1)
+	go func() {
+		out, _ := io.ReadAll(r)
+		read <- out
+	}()
+	fs, o := rootFlags()
+	code := runCommand([]string{"task", "list", "--folder", "API", "--all"}, fs, o)
+	_ = w.Close()
+	out := <-read
+	if code != 0 {
+		t.Fatalf("task list: code %d, output %q", code, out)
+	}
+	if !strings.Contains(string(out), "Fix auth retry loop") || strings.Contains(string(out), "\x1b") {
+		t.Errorf("the list in a pipe lacks its rows or carries style codes:\n%q", out)
 	}
 }

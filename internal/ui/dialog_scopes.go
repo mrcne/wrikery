@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/mrcne/wrikery/internal/store"
 )
@@ -73,12 +73,12 @@ func (d scopesDialog) reload(msg pickerLoadedMsg) (scopesDialog, tea.Cmd) {
 	return next, cmd
 }
 
-func (d scopesDialog) Update(msg tea.KeyMsg) (dialog, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeySpace:
+func (d scopesDialog) Update(msg tea.KeyPressMsg) (dialog, tea.Cmd) {
+	switch msg.String() {
+	case "space":
 		d.list.toggle()
 		return d, nil
-	case tea.KeyEnter:
+	case "enter":
 		add, remove := d.list.diff()
 		if len(add) == 0 && len(remove) == 0 {
 			return d, intent(closeDialogMsg{})
@@ -108,6 +108,11 @@ func (d scopesDialog) plan() string {
 		return fmt.Sprintf("enter unfollows %d", len(remove))
 	}
 	return "nothing to change"
+}
+
+func (d scopesDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
+	cmd := d.list.typed(msg)
+	return d, cmd
 }
 
 func (d scopesDialog) View(th Theme, width, height int) string {
