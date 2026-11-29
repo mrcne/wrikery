@@ -168,6 +168,7 @@ type Model struct {
 	threadWanted   string // the task enter asked for before its detail loaded, asked for when the load lands
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
 	held           held
+	selection      selection
 }
 
 func New(o Options) Model {
@@ -299,9 +300,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The hold is the main screen's and ends with it, or the first esc on the new screen would be spent on panes nobody sees.
 		m.release()
 	}
+	if m.selection.screen != m.screen {
+		// The same for a press and for a selection: the cells they name are of the screen that was up.
+		m.selection = selection{}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.selection = selection{}
 		m.search.visible = searchMaxRows(m.height)
 		m.syncPaneSizes()
 		if d, ok := m.dialog.(timelogDialog); ok {
@@ -310,6 +316,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		// A key moves what is on screen, the selection was made on the screen before.
+		m.selection = selection{}
 		if m.release() && key.Matches(msg, m.keys.Back) {
 			// The panes a click held are let go, esc does no more than that: the pane beside the board closes before the board is left.
 			return m, nil
@@ -322,6 +330,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleClick(msg)
 	case tea.MouseWheelMsg:
 		return m.handleWheel(msg)
+	case tea.MouseMotionMsg:
+		return m.handleMotion(msg)
+	case tea.MouseReleaseMsg:
+		return m.handleRelease(msg)
 	case SyncStateMsg:
 		return m.onSyncState(msg.State)
 	case setConfigMsg:
@@ -1313,6 +1325,7 @@ func (m *Model) openDialog(d dialog) {
 // handlePaste hands pasted text to the field that has the keys, as a paste and not as key presses, so no letter of it can run a binding.
 // It follows the order handleKey gives the keys away in, and where no field has them the paste is dropped.
 func (m Model) handlePaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
+	m.selection = selection{}
 	var cmd tea.Cmd
 	switch {
 	case m.overlay == overlayDialog:
@@ -1910,6 +1923,10 @@ func (m Model) frame() string {
 		hints = fitHints(m.help, m.hintBindings(), available)
 	}
 	out := body + "\n" + m.status.View(m.theme, m.width, hints, m.opts.Now())
+	// The frame after a request that put another screen up is drawn before the next message drops the selection.
+	if m.selection.active && m.selection.screen == m.screen {
+		out = m.selection.highlight(out)
+	}
 	if m.overlay == overlayHelp {
 		out = centered(out, helpView(m.theme, m.help, m.helpGroups(), m.width, "wrikery "+m.opts.Version), m.width, m.height)
 	}

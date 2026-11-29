@@ -44,7 +44,7 @@ The inbox, the changes screen, the settings screen and the actions list are show
 - open any task by its link or id, followed or not
 - a timesheet view of your own logged time
 - a board over workflow statuses, plain or with a lane per person or per folder
-- the mouse as a second way around: a click selects, the wheel scrolls, a double click opens
+- the mouse as a second way around: a click selects, the wheel scrolls, a double click opens, a drag copies text
 - narrow the list and the board to importance levels, a person and statuses, in any combination
 - create tasks
 - add comments
@@ -136,7 +136,7 @@ The keys people set most, the rest are in [docs/overview.md](docs/overview.md#co
 | `[ui]` `theme` | auto, dark or light |
 | `[ui]` `accent` | the highlight color |
 | `[ui]` `ascii` | plain drawing characters for a terminal without the glyphs |
-| `[ui]` `mouse` | false turns clicks and the wheel off, and dragging selects text again without holding shift |
+| `[ui]` `mouse` | false turns the mouse off and leaves it to the terminal and its own text selection |
 | `[ui]` `branch_template` | the branch name `Y` copies |
 
 ## Docs

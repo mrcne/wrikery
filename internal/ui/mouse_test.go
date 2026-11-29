@@ -24,8 +24,9 @@ func cellOf(t *testing.T, m Model, text string) (int, int) {
 	return 0, 0
 }
 
+// clickAt is the button going down and up on one cell, the click runs on the release.
 func clickAt(m Model, x, y int) Model {
-	return pump(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	return pump(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 }
 
 func clickOn(t *testing.T, m Model, text string) Model {
@@ -193,7 +194,7 @@ func TestMouseDoesNothingWhileSomethingElseHasTheKeys(t *testing.T) {
 		t.Errorf("with the filter field open a click moved the list to %q", currentTitle(t, m))
 	}
 	// The right button and the middle one are not the left one.
-	m = pump(demoModel(t), tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight})
+	m = pump(demoModel(t), tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight}, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseRight})
 	if currentTitle(t, m) != before {
 		t.Errorf("a right click moved the list to %q", currentTitle(t, m))
 	}
@@ -508,6 +509,7 @@ func TestTheNextKeyLetsGoOfTheHeldPanes(t *testing.T) {
 	m = clickOn(t, m, "o   Fix search ranking")
 	x, y = cellOf(t, m, "o   Fix search ranking")
 	next, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	next, _ = next.(Model).Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 	if got := next.(Model).layout().visible; !slices.Equal(got, []pane{paneList, paneDetail}) {
 		t.Errorf("between the second click and the focus it moves, the panes are %v", got)
 	}

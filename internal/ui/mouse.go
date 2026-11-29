@@ -84,16 +84,29 @@ func (m *Model) doubled(c click, cursor int) bool {
 	return true
 }
 
-// handleClick gives the pane under the pointer the focus and puts its cursor on the row under it, through what the keys call for the same move.
-// A double click is the enter key on that row and nothing more.
+// handleClick notes where the left button went down.
+// A click gives the pane under the pointer the focus and puts its cursor on the row under it, through what the keys call for the same move,
+// and a double click is the enter key on that row and nothing more.
 func (m Model) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	if msg.Button != tea.MouseLeft || m.mouseOff() {
 		return m, nil
 	}
+	// A press moves nothing yet, it may be the start of a drag.
+	// A cursor that moved now could move the rows under the pointer, the second line of a change or the divider of a section,
+	// and the drag would start on a line that was not there at the press.
+	// The click runs on the release, see handleRelease.
+	at := point{x: msg.X, y: msg.Y}
+	b, ok := m.textBox(msg.X, msg.Y)
+	m.selection = selection{screen: m.screen, bounds: b, box: ok, from: at, to: at, pressed: true}
+	return m, nil
+}
+
+// click is a press and a release on one spot: the pane under the pointer gets the focus and its cursor goes to the row under it.
+func (m Model) click(x, y int) (tea.Model, tea.Cmd) {
 	if m.screen == screenMain {
-		return m.clickMain(msg.X, msg.Y)
+		return m.clickMain(x, y)
 	}
-	return m.clickScreen(msg.X, msg.Y)
+	return m.clickScreen(x, y)
 }
 
 // gridWidth is the width of the timesheet's box, the detail pane beside it takes the rest.
@@ -242,6 +255,7 @@ func (m Model) handleWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	if m.mouseOff() || msg.Y >= m.height-1 {
 		return m, nil
 	}
+	m.selection = selection{}
 	rows, step := wheelRows, downKey
 	switch msg.Button {
 	case tea.MouseWheelUp:

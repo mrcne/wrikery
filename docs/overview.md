@@ -36,7 +36,7 @@ Reading:
 - a timesheet view of your own logged time, and a time budget against the logged time in the task detail
 - an inbox of the comments that mention you or land on tasks you follow
 - a changes screen with what went out over the last thirty days and the writes that failed
-- the mouse as a second way around: a click selects, the wheel scrolls, a double click opens
+- the mouse as a second way around: a click selects, the wheel scrolls, a double click opens, a drag copies text
 
 Writing:
 
@@ -141,15 +141,18 @@ The keyboard reaches everything, the mouse is a second way to the rows.
   On a folder of the sidebar that holds other folders it opens and closes it.
 - The wheel scrolls the pane under the pointer, with the focus or without it.
   A list scrolls by moving its cursor three rows, the task detail by three lines.
+- A drag selects text and letting go of the button copies it.
+  The selection stays inside the pane the drag started in, so a border or the pane next to it never ends up in the copy, and it stays on screen until the next key or click.
 
 While a box, the help, the search or a filter field is open the mouse does nothing, they are closed with the keys.
 
 A click moves no pane.
-Where the panes follow the focus, below 120 columns and beside the board, they stay as they are after a click, so a second click finds the row where it was.
+Where the panes follow the focus, below 120 columns and beside the board, they stay as they are after a click, so a second click and a drag find the row where it was.
 The next key lays them out for the focus again, and esc does only that: the board gets its width back before a second esc leaves it.
 
-A terminal hands every click to the app while this is on, so dragging no longer selects text.
-Hold shift while dragging to select as before.
+The copied text is what is on screen: a long line that was wrapped comes as the lines it was wrapped to, and a row of the list comes with the spaces between its columns.
+A terminal hands every click to the app while the mouse is on.
+To select with the terminal itself, across panes for example, hold shift while dragging.
 In iTerm2 it is the option key, and in the Terminal app of macOS the fn key.
 `mouse = false` under `[ui]` in the config file turns the mouse off, and so does the Mouse row on the settings screen, at once.
 
@@ -576,7 +579,7 @@ The settings screen edits most of these keys in place and keeps the rest of the 
 | `[ui]` `theme` | auto, dark or light | the colors |
 | `[ui]` `accent` | a color | the highlight color |
 | `[ui]` `ascii` | true or false | replaces the drawing glyphs with plain characters on a terminal that cannot show them |
-| `[ui]` `mouse` | true or false, true by default | clicks and the wheel, see [The mouse](#the-mouse), false gives plain dragging back to the terminal's own text selection |
+| `[ui]` `mouse` | true or false, true by default | clicks, the wheel and selecting text by dragging, see [The mouse](#the-mouse), false leaves the mouse to the terminal and its own text selection |
 | `[ui]` `hide_prefixes` | a list of strings, `["(MX)"]` | title prefixes the rows and cards leave out, for a project code every task starts with, the detail pane keeps the full title and the branch name `Y` copies leaves the prefix out too |
 | `[ui]` `branch_template` | default `{id}-{slug}` | the branch name that `Y` copies, `{id}` is the task's permalink number and `{slug}` its title lowercased and cut down to hyphen separated words |
 | `[oauth]` `client_id`, `redirect_uri`, `client_secret` | the values of an API app registered in Wrike | the app for the browser sign in, `redirect_uri` is `http://localhost:8731/callback` unless the app was registered with another address, and `client_secret` is asked for at the first run when it is not in the file |
