@@ -141,8 +141,8 @@ The keyboard reaches everything, the mouse is a second way to the rows.
   On a folder of the sidebar that holds other folders it opens and closes it.
 - The wheel scrolls the pane under the pointer, with the focus or without it.
   A list scrolls by moving its cursor three rows, the task detail by three lines.
-
-- A drag selects text and letting go of the button copies it. The selection stays inside the pane the drag started in, so a border or the pane next to it never ends up in the copy, and it stays on screen until the next key or click.
+- A drag selects text and letting go of the button copies it.
+  The selection stays inside the pane the drag started in, so a border or the pane next to it never ends up in the copy, and it stays on screen until the next key or click.
 
 While a box, the help, the search or a filter field is open the mouse does nothing, they are closed with the keys.
 

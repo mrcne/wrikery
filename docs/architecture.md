@@ -53,7 +53,8 @@ The code is split into six parts with strict boundaries, plus four small package
   The board moves the list's own cursor, so there is one selection and no state to carry across when the shape changes.
   A mouse click is resolved in the root model: the layout names the pane under the pointer, the pane names the row on that line, and the cursor goes there through the function the keys use, so whatever follows a move follows a click.
   A double click is sent down the key path as enter, and nothing reads the mouse while a box or a field has the keys.
-  A drag is a selection of screen cells, held inside the box the press landed in. It is drawn over the finished frame and its text is cut out of the same frame, so what is copied is what is shown.
+  A drag is a selection of screen cells, held inside the box the press landed in.
+  It is drawn over the finished frame and its text is cut out of the same frame, so what is copied is what is shown.
 - `internal/control` is the channel between a command and a running interface, a unix socket with one JSON line each way.
 - `internal/cli` is the command line front end: one operation per run, on the same store and outbox as the TUI.
   It parses its own arguments with the standard library, resolves names against the cache, queues writes the way the TUI does and prints text or JSON.

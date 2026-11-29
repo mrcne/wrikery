@@ -1319,6 +1319,7 @@ func (m *Model) openDialog(d dialog) {
 // handlePaste hands pasted text to the field that has the keys, as a paste and not as key presses, so no letter of it can run a binding.
 // It follows the order handleKey gives the keys away in, and where no field has them the paste is dropped.
 func (m Model) handlePaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
+	m.selection = selection{}
 	var cmd tea.Cmd
 	switch {
 	case m.overlay == overlayDialog:

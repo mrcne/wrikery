@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,5 +91,61 @@ func TestAPressWithoutADragCopiesNothing(t *testing.T) {
 	drag(m, x, y, x+5, y)
 	if len(*copied) != 0 {
 		t.Errorf("a drag on a border or under a box copied %q", *copied)
+	}
+}
+
+// Below 120 columns the panes follow the focus, and a drag starts with a click that moves it.
+// The panes stay where they were for that click, so the selection is still inside the pane under the press.
+func TestSelectionStaysInItsPaneWhenThePressMovesTheFocus(t *testing.T) {
+	m, copied := copying(t)
+	m = pump(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = pump(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.focus != paneDetail || !slices.Equal(m.layout().visible, []pane{paneList, paneDetail}) {
+		t.Fatalf("enter on the list: focus on pane %d, panes %v", m.focus, m.layout().visible)
+	}
+	x, y := cellOf(t, m, "Fix search ranking")
+	m = drag(m, x, y, x+38, y+1)
+	if len(*copied) != 1 {
+		t.Fatalf("copied %d texts, want one", len(*copied))
+	}
+	got := (*copied)[0]
+	if !strings.HasPrefix(got, "Fix search ranking") || strings.Contains(got, "|") || strings.Contains(got, "Wishlist") || strings.Contains(got, "Platform") {
+		t.Errorf("the selection holds a border or the sidebar:\n%s", got)
+	}
+	if !slices.Equal(m.layout().visible, []pane{paneList, paneDetail}) {
+		t.Errorf("the drag moved the panes to %v", m.layout().visible)
+	}
+}
+
+// The press of a drag is not the first click of a double click.
+func TestAPressAfterADragIsNotADoubleClick(t *testing.T) {
+	m, _ := copying(t)
+	x, y := cellOf(t, m, "o   Fix search ranking")
+	m = drag(m, x+4, y, x+10, y)
+	m = pump(m, tea.MouseClickMsg{X: x + 4, Y: y, Button: tea.MouseLeft}, tea.MouseReleaseMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
+	if m.focus != paneList {
+		t.Errorf("a press after a drag on the same cell opened the row, the focus is on pane %d", m.focus)
+	}
+}
+
+// A selection edge inside a wide character takes the whole character, and the line keeps its width.
+func TestSelectionTakesWholeWideCharacters(t *testing.T) {
+	frame := "|ab日本cd  |"
+	for _, c := range []struct {
+		from, to int
+		want     string
+	}{
+		{4, 5, "日本"}, // from the right half of the first to the left half of the second
+		{3, 3, "日"},
+		{6, 7, "本c"},
+		{1, 2, "ab"},
+	} {
+		s := selection{bounds: rect{x: 1, y: 0, w: 10, h: 1}, from: point{x: c.from}, to: point{x: c.to}, active: true}
+		if got := s.text(frame); got != c.want {
+			t.Errorf("cells %d to %d: copied %q, want %q", c.from, c.to, got, c.want)
+		}
+		if got := ansi.Strip(s.highlight(frame)); got != frame {
+			t.Errorf("cells %d to %d: the highlight changed the line to %q", c.from, c.to, got)
+		}
 	}
 }

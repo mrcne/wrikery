@@ -37,12 +37,33 @@ func (s selection) spans(fn func(y, x0, x1 int)) {
 	}
 }
 
+// whole widens a span of cells on a line to whole characters.
+// A cut through a wide character drops it on one side and keeps it on the other, which shifts the rest of the line by a cell.
+func whole(line string, x0, x1 int) (int, int) {
+	rest := ansi.Strip(line)
+	for x := 0; rest != "" && x < x1; {
+		cluster, w := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
+		if cluster == "" {
+			break
+		}
+		if x < x0 && x0 < x+w {
+			x0 = x
+		}
+		if x < x1 && x1 < x+w {
+			x1 = x + w
+		}
+		x, rest = x+w, rest[len(cluster):]
+	}
+	return x0, x1
+}
+
 // text is the selected text of a frame: the lines as they are on screen, without the padding at their ends and the empty lines around them.
 func (s selection) text(frame string) string {
 	lines := strings.Split(frame, "\n")
 	var out []string
 	s.spans(func(y, x0, x1 int) {
 		if y < len(lines) {
+			x0, x1 = whole(lines[y], x0, x1)
 			out = append(out, strings.TrimRight(ansi.Strip(ansi.Cut(lines[y], x0, x1)), " "))
 		}
 	})
@@ -55,6 +76,7 @@ func (s selection) highlight(frame string) string {
 	style := lipgloss.NewStyle().Reverse(true)
 	s.spans(func(y, x0, x1 int) {
 		if y < len(lines) {
+			x0, x1 = whole(lines[y], x0, x1)
 			frame = composite(frame, style.Render(ansi.Strip(ansi.Cut(lines[y], x0, x1))), x0, y)
 		}
 	})
@@ -95,8 +117,10 @@ func (m Model) handleMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd) {
 	}
 	b := s.bounds
 	p := point{x: min(max(msg.X, b.x), b.x+b.w-1), y: min(max(msg.Y, b.y), b.y+b.h-1)}
-	if p != s.from {
+	if p != s.from && !s.active {
 		s.active = true
+		// The press was the start of a drag, not the first click of a double click.
+		m.lastClick = click{}
 	}
 	s.to = p
 	return m, nil
