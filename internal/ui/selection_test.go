@@ -191,3 +191,66 @@ func TestAPressThatSlipsOneCellIsAClick(t *testing.T) {
 		t.Errorf("a slip of one cell: copied %q, the list on %q, want the row clicked and no selection", *copied, currentTitle(t, m))
 	}
 }
+
+// Esc on the panes a click held only lets them go, and is a key all the same: the selection was made on the panes as they were.
+func TestEscOnHeldPanesDropsTheSelection(t *testing.T) {
+	m, copied := copying(t)
+	m = pump(m, tea.WindowSizeMsg{Width: 160, Height: 30})
+	m = pump(m, typed("b"), tea.KeyPressMsg{Code: tea.KeyEnter})
+	x, y := cellOf(t, m, "> ")
+	held := clickAt(m, x+2, y)
+	if !held.held.on || !slices.Equal(held.layout().visible, []pane{paneBoard, paneDetail}) {
+		t.Fatalf("a click on a card beside the detail holds nothing: %+v, panes %v", held.held, held.layout().visible)
+	}
+	// A drag in the detail moves no focus, so the panes are still held when esc comes.
+	x, y = cellOf(t, held, "Assignees  ")
+	m = drag(held, x, y, x+len("Assignees")-1, y)
+	if len(*copied) != 1 || !m.held.on || !strings.Contains(m.frame(), "\x1b[7mAssignees") {
+		t.Fatalf("the drag copied %q, the hold is %+v", *copied, m.held)
+	}
+	m = pump(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if !slices.Equal(m.layout().visible, []pane{paneBoard}) || m.shape != shapeBoard {
+		t.Fatalf("esc left the panes %v and shape %d, want the board alone", m.layout().visible, m.shape)
+	}
+	if strings.Contains(m.frame(), "\x1b[7m") {
+		t.Error("the selection is still drawn over the board after esc")
+	}
+
+	// A button that is down across that esc clicks nothing: its cell has another card under it now.
+	x, y = cellOf(t, held, "Refactor dark")
+	before := currentTitle(t, held)
+	m = pump(held,
+		tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft},
+		tea.KeyPressMsg{Code: tea.KeyEscape},
+		tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if currentTitle(t, m) != before {
+		t.Errorf("the release after esc moved the cursor from %q to %q", before, currentTitle(t, m))
+	}
+}
+
+// A request from the command line can put another screen up under a press or a selection.
+// Both go with the screen they were made on.
+func TestAScreenOpenedWithoutAKeyDropsThePressAndTheSelection(t *testing.T) {
+	m, _ := copying(t)
+	x, y := cellOf(t, m, "o   Refactor dark theme")
+	m = pump(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}, ControlMsg{Op: OpScreen, Screen: "changes"})
+	if m.screen != screenChanges || len(m.changes.rows) < 4 {
+		t.Fatalf("the request left screen %d with %d changes", m.screen, len(m.changes.rows))
+	}
+	cursor := m.changes.cursor
+	if m = pump(m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft}); m.changes.cursor != cursor {
+		t.Errorf("the release of a press on the tasks moved the cursor of the changes from row %d to row %d", cursor, m.changes.cursor)
+	}
+
+	m, _ = copying(t)
+	x, y = cellOf(t, m, "Assignees  ")
+	m = drag(m, x, y, x+len("Assignees")-1, y)
+	if !strings.Contains(m.frame(), "\x1b[7mAssignees") {
+		t.Fatal("the drag drew no selection")
+	}
+	// The frame right after the request, before any other message.
+	next, _ := m.Update(ControlMsg{Op: OpScreen, Screen: "changes"})
+	if strings.Contains(next.(Model).frame(), "\x1b[7m") {
+		t.Error("the selection of the tasks is drawn on the changes screen")
+	}
+}

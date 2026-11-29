@@ -13,6 +13,7 @@ type point struct{ x, y int }
 // selection is text picked with a drag: from the cell the button went down on to the cell under the pointer, in reading order.
 // It never leaves the box the drag started in, so a border and the pane next door stay out of what is copied.
 type selection struct {
+	screen   screen // the screen the press was on
 	bounds   rect
 	box      bool // the press was inside a box, on a border there is nothing to select
 	from, to point
@@ -130,7 +131,8 @@ func (m Model) handleMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleRelease ends what the press began. Without a drag that is a click, run now and at the cell of the press.
+// handleRelease ends what the press began.
+// Without a drag that is a click, run now and at the cell of the press.
 // After a drag the selected text goes to the clipboard the way the copy keys send theirs,
 // and the selection stays drawn until the next key or click, so what was copied can be seen.
 func (m Model) handleRelease(tea.MouseReleaseMsg) (tea.Model, tea.Cmd) {

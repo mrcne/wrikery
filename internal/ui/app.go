@@ -300,6 +300,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The hold is the main screen's and ends with it, or the first esc on the new screen would be spent on panes nobody sees.
 		m.release()
 	}
+	if m.selection.screen != m.screen {
+		// The same for a press and for a selection: the cells they name are of the screen that was up.
+		m.selection = selection{}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -312,6 +316,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		// A key moves what is on screen, the selection was made on the screen before.
+		m.selection = selection{}
 		if m.release() && key.Matches(msg, m.keys.Back) {
 			// The panes a click held are let go, esc does no more than that: the pane beside the board closes before the board is left.
 			return m, nil
@@ -1347,8 +1353,6 @@ func (m Model) handlePaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	// A key moves what is on screen, the selection was made on the screen before.
-	m.selection = selection{}
 	if msg.String() == "ctrl+c" {
 		if d, ok := m.dialog.(editorWindowDialog); ok {
 			_ = os.Remove(d.path)
@@ -1919,7 +1923,8 @@ func (m Model) frame() string {
 		hints = fitHints(m.help, m.hintBindings(), available)
 	}
 	out := body + "\n" + m.status.View(m.theme, m.width, hints, m.opts.Now())
-	if m.selection.active {
+	// The frame after a request that put another screen up is drawn before the next message drops the selection.
+	if m.selection.active && m.selection.screen == m.screen {
 		out = m.selection.highlight(out)
 	}
 	if m.overlay == overlayHelp {

@@ -93,10 +93,11 @@ func (m Model) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	}
 	// A press moves nothing yet, it may be the start of a drag.
 	// A cursor that moved now could move the rows under the pointer, the second line of a change or the divider of a section,
-	// and the drag would start on a line that was not there at the press. The click runs on the release, see handleRelease.
+	// and the drag would start on a line that was not there at the press.
+	// The click runs on the release, see handleRelease.
 	at := point{x: msg.X, y: msg.Y}
 	b, ok := m.textBox(msg.X, msg.Y)
-	m.selection = selection{bounds: b, box: ok, from: at, to: at, pressed: true}
+	m.selection = selection{screen: m.screen, bounds: b, box: ok, from: at, to: at, pressed: true}
 	return m, nil
 }
 

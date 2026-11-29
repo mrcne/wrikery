@@ -194,7 +194,7 @@ func TestMouseDoesNothingWhileSomethingElseHasTheKeys(t *testing.T) {
 		t.Errorf("with the filter field open a click moved the list to %q", currentTitle(t, m))
 	}
 	// The right button and the middle one are not the left one.
-	m = pump(demoModel(t), tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight})
+	m = pump(demoModel(t), tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight}, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseRight})
 	if currentTitle(t, m) != before {
 		t.Errorf("a right click moved the list to %q", currentTitle(t, m))
 	}
