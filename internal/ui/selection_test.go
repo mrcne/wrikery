@@ -149,3 +149,45 @@ func TestSelectionTakesWholeWideCharacters(t *testing.T) {
 		}
 	}
 }
+
+// A press moves no cursor: on the changes screen the cursor's row has a line of its own under it,
+// and a cursor that jumped to the pressed row would push that line under the pointer before the drag began.
+func TestADragSelectsTheRowThatWasUnderThePress(t *testing.T) {
+	m, copied := copying(t)
+	m = pump(m, typed("!"))
+	if m.screen != screenChanges {
+		t.Fatalf("! opened screen %d", m.screen)
+	}
+	cursor := m.changes.cursor
+	x, y := cellOf(t, m, "Fix auth retry loop  comment")
+	m = drag(m, x, y, x+len("Fix auth retry loop")-1, y)
+	if len(*copied) != 1 || (*copied)[0] != "Fix auth retry loop" {
+		t.Errorf("copied %q, want the title that was under the press", *copied)
+	}
+	if m.changes.cursor != cursor {
+		t.Errorf("the drag moved the cursor from row %d to row %d", cursor, m.changes.cursor)
+	}
+
+	// The same on the main screen: a drag in the list is no click, the cursor and the focus stay.
+	m, copied = copying(t)
+	m.focus = paneSidebar
+	before := currentTitle(t, m)
+	x, y = cellOf(t, m, "o   Refactor dark theme")
+	m = drag(m, x+4, y, x+11, y)
+	if len(*copied) != 1 || (*copied)[0] != "Refactor" || currentTitle(t, m) != before || m.focus != paneSidebar {
+		t.Errorf("copied %q with the list on %q and the focus on pane %d, want the word alone and nothing moved", *copied, currentTitle(t, m), m.focus)
+	}
+}
+
+// One cell to the side between the press and the release is a hand that slipped, and still a click.
+func TestAPressThatSlipsOneCellIsAClick(t *testing.T) {
+	m, copied := copying(t)
+	x, y := cellOf(t, m, "o   Refactor dark theme")
+	m = pump(m,
+		tea.MouseClickMsg{X: x + 4, Y: y, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: x + 5, Y: y, Button: tea.MouseLeft},
+		tea.MouseReleaseMsg{X: x + 5, Y: y, Button: tea.MouseLeft})
+	if len(*copied) != 0 || strings.Contains(m.frame(), "\x1b[7m") || currentTitle(t, m) != "Refactor dark theme" {
+		t.Errorf("a slip of one cell: copied %q, the list on %q, want the row clicked and no selection", *copied, currentTitle(t, m))
+	}
+}

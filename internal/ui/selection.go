@@ -14,9 +14,10 @@ type point struct{ x, y int }
 // It never leaves the box the drag started in, so a border and the pane next door stay out of what is copied.
 type selection struct {
 	bounds   rect
+	box      bool // the press was inside a box, on a border there is nothing to select
 	from, to point
 	pressed  bool // the button is down
-	active   bool // the pointer has left the cell of the press, until then the press is a click and nothing else
+	active   bool // the pointer has moved away from the press, until then the press is the first half of a click
 }
 
 // spans calls fn for every line of the selection with the cells it covers on it, x1 not included.
@@ -112,29 +113,38 @@ func (m Model) textBox(x, y int) (rect, bool) {
 // handleMotion grows the selection while the button is down, the pointer is held inside the box of the press.
 func (m Model) handleMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd) {
 	s := &m.selection
-	if !s.pressed {
+	if !s.pressed || !s.box {
 		return m, nil
 	}
 	b := s.bounds
 	p := point{x: min(max(msg.X, b.x), b.x+b.w-1), y: min(max(msg.Y, b.y), b.y+b.h-1)}
-	if p != s.from && !s.active {
+	// One cell to the side is a hand that slipped during a click, a drag is another line or two cells along.
+	if !s.active && (p.y != s.from.y || p.x-s.from.x > 1 || s.from.x-p.x > 1) {
 		s.active = true
-		// The press was the start of a drag, not the first click of a double click.
+		// The first half of a double click would be a click, and this press is none.
 		m.lastClick = click{}
 	}
-	s.to = p
+	if s.active {
+		s.to = p
+	}
 	return m, nil
 }
 
-// handleRelease ends a drag: the selected text goes to the clipboard the way the copy keys send theirs.
-// The selection stays drawn until the next key or click, so what was copied can be seen.
+// handleRelease ends what the press began. Without a drag that is a click, run now and at the cell of the press.
+// After a drag the selected text goes to the clipboard the way the copy keys send theirs,
+// and the selection stays drawn until the next key or click, so what was copied can be seen.
 func (m Model) handleRelease(tea.MouseReleaseMsg) (tea.Model, tea.Cmd) {
 	if !m.selection.pressed {
 		return m, nil
 	}
 	m.selection.pressed = false
 	if !m.selection.active {
-		return m, nil
+		at := m.selection.from
+		m.selection = selection{}
+		if m.mouseOff() {
+			return m, nil
+		}
+		return m.click(at.x, at.y)
 	}
 	text := m.selection.text(m.frame())
 	if text == "" {
