@@ -168,6 +168,7 @@ type Model struct {
 	threadWanted   string // the task enter asked for before its detail loaded, asked for when the load lands
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
 	held           held
+	selection      selection
 }
 
 func New(o Options) Model {
@@ -302,6 +303,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.selection = selection{}
 		m.search.visible = searchMaxRows(m.height)
 		m.syncPaneSizes()
 		if d, ok := m.dialog.(timelogDialog); ok {
@@ -322,6 +324,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleClick(msg)
 	case tea.MouseWheelMsg:
 		return m.handleWheel(msg)
+	case tea.MouseMotionMsg:
+		return m.handleMotion(msg)
+	case tea.MouseReleaseMsg:
+		return m.handleRelease(msg)
 	case SyncStateMsg:
 		return m.onSyncState(msg.State)
 	case setConfigMsg:
@@ -1340,6 +1346,8 @@ func (m Model) handlePaste(msg tea.PasteMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// A key moves what is on screen, the selection was made on the screen before.
+	m.selection = selection{}
 	if msg.String() == "ctrl+c" {
 		if d, ok := m.dialog.(editorWindowDialog); ok {
 			_ = os.Remove(d.path)
@@ -1910,6 +1918,9 @@ func (m Model) frame() string {
 		hints = fitHints(m.help, m.hintBindings(), available)
 	}
 	out := body + "\n" + m.status.View(m.theme, m.width, hints, m.opts.Now())
+	if m.selection.active {
+		out = m.selection.highlight(out)
+	}
 	if m.overlay == overlayHelp {
 		out = centered(out, helpView(m.theme, m.help, m.helpGroups(), m.width, "wrikery "+m.opts.Version), m.width, m.height)
 	}

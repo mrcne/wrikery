@@ -53,7 +53,7 @@ type UIConfig struct {
 	BranchTemplate string `toml:"branch_template"`
 	// HidePrefixes are title prefixes the rows and cards leave out, a project code every task starts with for example.
 	HidePrefixes []string `toml:"hide_prefixes"`
-	// Mouse lets a click select a row and the wheel scroll.
+	// Mouse lets a click select a row, the wheel scroll and a drag copy text.
 	// While it is on the terminal selects text itself only with a modifier held, shift in most terminals.
 	Mouse bool `toml:"mouse"`
 }

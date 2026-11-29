@@ -90,6 +90,12 @@ func (m Model) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	if msg.Button != tea.MouseLeft || m.mouseOff() {
 		return m, nil
 	}
+	// The press may be the start of a drag, it is a selection only once the pointer leaves this cell.
+	m.selection = selection{}
+	if b, ok := m.textBox(msg.X, msg.Y); ok {
+		at := point{x: msg.X, y: msg.Y}
+		m.selection = selection{bounds: b, from: at, to: at, pressed: true}
+	}
 	if m.screen == screenMain {
 		return m.clickMain(msg.X, msg.Y)
 	}
@@ -242,6 +248,7 @@ func (m Model) handleWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	if m.mouseOff() || msg.Y >= m.height-1 {
 		return m, nil
 	}
+	m.selection = selection{}
 	rows, step := wheelRows, downKey
 	switch msg.Button {
 	case tea.MouseWheelUp:
