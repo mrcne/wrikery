@@ -173,6 +173,8 @@ type Model struct {
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
 	held           held
 	selection      selection
+	// back is the task the last jump from the related box left, the next box offers the way back to it.
+	back store.Task
 }
 
 func New(o Options) Model {
@@ -700,6 +702,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		next, cmd := m.jumpToTask(msg.task.ID, msg.task.ParentIDs, m.mine(msg.task.ResponsibleIDs))
 		return next, tea.Batch(cmd, leaving)
+	case relatedLoadedMsg:
+		return m.showRelated(msg)
 	case reachMsg:
 		return m, m.reach(msg)
 	case reachedMsg:
@@ -1385,6 +1389,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if d, ok := m.dialog.(actionsDialog); ok && msg.String() == "enter" {
 			return m.runPickedAction(d)
+		}
+		if d, ok := m.dialog.(relatedDialog); ok && msg.String() == "enter" {
+			return m.openRelated(d)
 		}
 		var cmd tea.Cmd
 		m.dialog, cmd = m.dialog.Update(msg)

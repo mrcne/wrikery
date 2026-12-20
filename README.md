@@ -42,6 +42,7 @@ The inbox, the changes screen, the settings screen and the actions list are show
 - task list and task detail: description, status, assignee, dates, comments, subtasks, dependencies and the number of attachments
 - instant full text search over everything cached
 - open any task by its link or id, followed or not
+- open a related task from the selected one: its parent, a subtask, the other end of a dependency or a task its description links to
 - a timesheet view of your own logged time
 - a board over workflow statuses, plain or with a lane per person or per folder
 - the mouse as a second way around: a click selects, the wheel scrolls, a double click opens, a drag copies text
@@ -76,6 +77,7 @@ The inbox, the changes screen, the settings screen and the actions list are show
 | `E` | edit the description in `$EDITOR`, unless `$VISUAL` is set |
 | `p` | importance |
 | `m` | move, or add to folders |
+| `r` | related tasks, and open one |
 | `n` | new task |
 | `t` | log time |
 | `@` | inbox, the comments addressed to you |

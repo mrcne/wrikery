@@ -1,0 +1,199 @@
+package ui
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/mrcne/wrikery/internal/demo"
+	"github.com/mrcne/wrikery/internal/store"
+)
+
+func TestDescriptionTaskLinks(t *testing.T) {
+	num := func(n, addr string) taskLink {
+		return taskLink{ref: store.TaskRef{Kind: store.RefNumber, Value: n}, addr: addr}
+	}
+	for _, tc := range []struct {
+		name, html string
+		want       []taskLink
+	}{
+		{"a pasted link", `<p><a href="https://www.wrike.com/open.htm?id=1200005">https://www.wrike.com/open.htm?id=1200005</a></p>`,
+			[]taskLink{num("1200005", "https://www.wrike.com/open.htm?id=1200005")}},
+		{"a link with words", `<a href="https://app-eu.wrike.com/open.htm?id=42">the spec</a>`,
+			[]taskLink{num("42", "https://app-eu.wrike.com/open.htm?id=42")}},
+		{"an address in the text", `<p>see https://www.wrike.com/open.htm?id=7, then</p>`,
+			[]taskLink{num("7", "https://www.wrike.com/open.htm?id=7")}},
+		{"the same task twice", `<p><a href="https://www.wrike.com/open.htm?id=9">first</a> and https://app-eu.wrike.com/open.htm?id=9 again</p>`,
+			[]taskLink{num("9", "https://www.wrike.com/open.htm?id=9")}},
+		{"two tasks in order", `<p>https://www.wrike.com/open.htm?id=2 <a href="https://www.wrike.com/open.htm?id=1">one</a></p>`,
+			[]taskLink{num("2", "https://www.wrike.com/open.htm?id=2"), num("1", "https://www.wrike.com/open.htm?id=1")}},
+		{"other links", `<p><a href="https://developers.wrike.com/">API</a> https://www.wrike.com/open.htm?id=abc</p>`, nil},
+		{"nothing", ``, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := descriptionTaskLinks(tc.html); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("descriptionTaskLinks(%q)\n got %+v\nwant %+v", tc.html, got, tc.want)
+			}
+		})
+	}
+}
+
+// relTask is a cached task with the number of its link, the other fields as a sync would fill them.
+func relTask(id, title, number string) store.Task {
+	return store.Task{ID: id, Title: title, Status: "Active", Importance: "Normal",
+		Permalink: "https://www.wrike.com/open.htm?id=" + number, CreatedDate: "2026-09-01T09:00:00Z", UpdatedDate: "2026-09-01T09:00:00Z"}
+}
+
+func TestRelatedEntriesOrderAndDeduplicate(t *testing.T) {
+	st := rootTestOptions(t).Store
+	ctx := context.Background()
+	task := relTask("T", "The task", "500")
+	task.SuperTaskIDs = []string{"P", "PX"}
+	task.Description = `<p>See https://www.wrike.com/open.htm?id=501 and <a href="https://www.wrike.com/open.htm?id=502">this</a>,` +
+		` this task https://www.wrike.com/open.htm?id=500 and the subtask https://www.wrike.com/open.htm?id=503.</p>`
+	sub := relTask("S1", "The subtask", "503")
+	sub.SuperTaskIDs = []string{"T"}
+	if err := st.Tasks().Upsert(ctx, []store.Task{task, relTask("P", "The parent", "504"), sub, relTask("D1", "The predecessor", "505"), relTask("L1", "The linked one", "501")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Dependencies().ReplaceForTask(ctx, "T", []store.Dependency{
+		{ID: "E1", PredecessorID: "D1", SuccessorID: "T", RelationType: "FinishToStart"},
+		{ID: "E2", PredecessorID: "T", SuccessorID: "DX", RelationType: "FinishToStart"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := relatedEntries(ctx, st, "T")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	missing := map[string]store.TaskRef{}
+	for _, e := range entries {
+		got = append(got, e.section+"|"+e.label+"|"+e.hint)
+		if e.task.ID == "" {
+			missing[e.label+"|"+e.hint] = e.ref
+		}
+	}
+	want := []string{
+		"Subtask of|The parent|",
+		"Subtask of|a task outside the followed spaces|",
+		"Subtasks|The subtask|",
+		"Dependencies|The predecessor|predecessor",
+		"Dependencies|a task outside the followed spaces|successor",
+		"Linked in the description|The linked one|",
+		"Linked in the description|https://www.wrike.com/open.htm?id=502|",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("entries\n got %q\nwant %q", got, want)
+	}
+	wantRefs := map[string]store.TaskRef{
+		"a task outside the followed spaces|":          {Kind: store.RefID, Value: "PX"},
+		"a task outside the followed spaces|successor": {Kind: store.RefID, Value: "DX"},
+		"https://www.wrike.com/open.htm?id=502|":       {Kind: store.RefNumber, Value: "502"},
+	}
+	if !reflect.DeepEqual(missing, wantRefs) {
+		t.Errorf("the refs of the missing rows\n got %+v\nwant %+v", missing, wantRefs)
+	}
+}
+
+// onListRow puts the list cursor on a task of the folder on screen and the keys on the list, the detail follows the row.
+func onListRow(t *testing.T, m Model, id string) Model {
+	t.Helper()
+	if !m.list.selectByID(id) {
+		t.Fatalf("the list has no row %q", id)
+	}
+	// The focus arrives at the list from elsewhere, which is what puts the row under the cursor in the pane.
+	m = pump(m, focusMsg{pane: paneSidebar}, focusMsg{pane: paneList})
+	if m.selectedTaskID != id {
+		t.Fatalf("the selection is %q, want %q", m.selectedTaskID, id)
+	}
+	return m
+}
+
+// relatedBox is the related box the root has open, failing the test when another box or none is up.
+func relatedBox(t *testing.T, m Model) relatedDialog {
+	t.Helper()
+	d, ok := m.dialog.(relatedDialog)
+	if m.overlay != overlayDialog || !ok {
+		t.Fatalf("no related box is open, overlay %v, dialog %T", m.overlay, m.dialog)
+	}
+	return d
+}
+
+func relatedView(m Model) string {
+	return ansi.Strip(m.dialog.View(m.theme, 160, 40))
+}
+
+var enterPress = tea.KeyPressMsg{Code: tea.KeyEnter}
+
+// The demo's "Fix auth retry loop" has two subtasks, a predecessor and a successor.
+const retryLoop = "IEAATASK00"
+
+func TestRelatedKeyListsTheRelations(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(m, keyRunes("r"))
+	relatedBox(t, m)
+	view := relatedView(m)
+	for _, want := range []string{"Related to Fix auth retry loop", "Subtasks", "Write the retry test", "Add the backoff", "Dependencies", "predecessor", "successor"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the box lacks %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestRelatedEnterJumpsToTheTask(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(m, keyRunes("r"), keyRunes("write"))
+	if _, e, ok := relatedBox(t, m).picked(); !ok || e.task.Title != "Write the retry test" {
+		t.Fatalf("the highlighted row is %+v, want the subtask", e)
+	}
+	_, e, _ := relatedBox(t, m).picked()
+	m = pump(m, enterPress)
+	if m.overlay != overlayNone || m.selectedTaskID != e.task.ID || m.focus != paneDetail {
+		t.Errorf("after enter: overlay %v, selection %q, focus %v, want no box, %q and the detail", m.overlay, m.selectedTaskID, m.focus, e.task.ID)
+	}
+	if !m.detail.loaded || m.detail.task.ID != e.task.ID {
+		t.Errorf("the detail shows %q, want %q", m.detail.task.ID, e.task.ID)
+	}
+	if m.back.ID != retryLoop {
+		t.Errorf("the back target is %q, want the task the jump left", m.back.ID)
+	}
+}
+
+func TestRelatedWithNothingRelatedToasts(t *testing.T) {
+	// A task of the API folder with no relation and no task link in its description.
+	m := onListRow(t, demoModel(t), "IEAATASK06")
+	m = pump(m, keyRunes("r"))
+	if m.overlay != overlayNone {
+		t.Errorf("a box opened, %T", m.dialog)
+	}
+	if m.status.toast != "nothing related to this task" {
+		t.Errorf("the toast is %q", m.status.toast)
+	}
+}
+
+func TestRelatedFromTheListFindsTheDescriptionLinks(t *testing.T) {
+	linking := outsideTask(demo.MeID, demo.ProjectAPI)
+	linking.Description = `<p>Blocked by <a href="https://www.wrike.com/open.htm?id=1200005">https://www.wrike.com/open.htm?id=1200005</a></p>`
+	m := demoModel(t, linking)
+	linked, err := m.opts.Store.Tasks().Get(context.Background(), "IEAATASK05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = onListRow(t, m, linking.ID)
+	if m.focus != paneList {
+		t.Fatalf("the keys are on %v, want the list", m.focus)
+	}
+	m = pump(m, keyRunes("r"))
+	relatedBox(t, m)
+	view := relatedView(m)
+	for _, want := range []string{"Linked in the description", linked.Title} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the box lacks %q:\n%s", want, view)
+		}
+	}
+}

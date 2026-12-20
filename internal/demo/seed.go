@@ -92,6 +92,14 @@ var descriptions = []string{
 	``,
 }
 
+// retryTestDescription links a cached task and a number the demo has no task for, as Wrike writes a link it made of a pasted address,
+// so the related box shows a description link of each kind.
+func retryTestDescription(linked string) string {
+	const missing = "https://www.wrike.com/open.htm?id=1288000"
+	return `<p>Cover the 401 case first. The loader change in <a href="` + linked + `">` + linked + `</a> touches the same client,` +
+		` and the old test lived in <a href="` + missing + `">` + missing + `</a>.</p>`
+}
+
 // clocks gives the two ways a fixture date is written, relative to now:
 // day is a day offset as the API writes a date, stamp a day offset and an hour as a UTC timestamp.
 func clocks(now time.Time) (day func(offset int) string, stamp func(offset, hour int) string) {
@@ -186,7 +194,8 @@ func Seed(ctx context.Context, st *store.Store, now time.Time) error {
 	// Their ids continue the generated run, so they cannot collide with it whatever taskCount is.
 	tasks = append(tasks,
 		store.Task{ID: fmt.Sprintf("IEAATASK%02d", taskCount), Title: "Write the retry test", Status: "Active", CustomStatusID: "IEAAST11", Importance: "Normal",
-			Permalink: fmt.Sprintf("https://www.wrike.com/open.htm?id=%d", 1200000+taskCount), ResponsibleIDs: []string{"KUAAAAB1"}, SuperTaskIDs: []string{tasks[0].ID},
+			Description: retryTestDescription(tasks[5].Permalink),
+			Permalink:   fmt.Sprintf("https://www.wrike.com/open.htm?id=%d", 1200000+taskCount), ResponsibleIDs: []string{"KUAAAAB1"}, SuperTaskIDs: []string{tasks[0].ID},
 			CreatedDate: stamp(-4, 9), UpdatedDate: stamp(-2, 10)},
 		store.Task{ID: fmt.Sprintf("IEAATASK%02d", taskCount+1), Title: "Add the backoff", Status: "Completed", CustomStatusID: "IEAAST15", Importance: "Normal",
 			Permalink: fmt.Sprintf("https://www.wrike.com/open.htm?id=%d", 1200001+taskCount), ResponsibleIDs: []string{"KUAAAAB1"}, SuperTaskIDs: []string{tasks[0].ID},

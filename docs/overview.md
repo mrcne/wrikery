@@ -162,9 +162,9 @@ In the sidebar `/` filters the tree by name and shows the matches with the folde
 Space in the sidebar pins the space, project or folder under the cursor, and `P` shows only the pinned ones, with their parents and whatever is open under them.
 The pins and the toggle are kept across restarts.
 
-A jump to a task, from the search, the changes screen, the inbox or the timesheet, opens the way to its folder through a collapsed parent, the tree filter or the pinned view.
+A jump to a task, from the search, the changes screen, the inbox, the timesheet or the related tasks box, opens the way to its folder through a collapsed parent, the tree filter or the pinned view.
 When none of its folders is in the sidebar, your own task lands in My tasks, and any other task stays in the detail pane over the list that was on screen until you go back to that list.
-A jump to a completed task, from the search, the changes screen or the timesheet, turns `z` on for the folder it lands in and off again when the list moves to another folder.
+A jump to a completed task, from the search, the changes screen, the timesheet or the related tasks box, turns `z` on for the folder it lands in and off again when the list moves to another folder.
 
 A sync never moves the sidebar off the folder you are in while the folder is in the sidebar, a parent the new tree would leave collapsed is opened again.
 When the folder is gone from the sidebar, deleted or hidden by the pinned view or the tree filter after the change, the cursor goes to the nearest parent still there and the list shows that one.
@@ -264,6 +264,13 @@ A dependency line names the other task and whether it is a predecessor, a task t
 A related task that lives in a space you do not follow is fetched on its own at the next sync when the task you look at is one you follow, and until then, or when Wrike does not share it with you, the line says so instead of a title.
 The related tasks of a task that was itself fetched this way are not fetched in turn, their lines stay as they are.
 
+### Related tasks
+
+`r` opens a box with the tasks related to the selected one: the task it is a subtask of, its subtasks, the other end of each dependency and the tasks its description links to.
+Each task is listed once, in the first of these groups that has it.
+A description link counts when it is the address of a task, the `open.htm?id=` link Wrike gives every task, as a link or typed into the text.
+Typing narrows the list, and enter opens the highlighted task the way a search hit opens it, see [The sidebar](#the-sidebar).
+
 ### Comments and time entries
 
 A task whose comments and time entries were never synced says `not synced yet` under both, the read runs when the cursor rests on the task for a second or you open it with enter, and the lines go when it lands.
@@ -288,6 +295,7 @@ Every action on the selected task sits on a single key, and `.` lists them all w
 | `E` | description in an editor |
 | `p` | importance |
 | `m` | folders |
+| `r` | related tasks, see [Related tasks](#related-tasks) |
 | `o` | open the task in the browser |
 | `y` `Y` `i` | copy its permalink, a branch name built from the task, the task id |
 | none | budget, a row of the list without a key of its own |
