@@ -160,6 +160,10 @@ type Model struct {
 	dialog        dialog
 	moveConfirmed bool // the saved yes to the first H or L, read at start and set on the yes
 
+	// pickerSeq numbers the picker loads, pickerShown is the one the first run or the Follow box shows.
+	// Each change of the spaces starts a load, and one that read the store earlier can answer later.
+	pickerSeq, pickerShown int
+
 	selectedNode   treeNode
 	unasked        bool // the list is on a node a reload moved it to, not one the user picked, and the pane keeps its task until they move
 	selectedTaskID string
@@ -316,6 +320,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		msg = legacyKey(msg)
 		// A key moves what is on screen, the selection was made on the screen before.
 		m.selection = selection{}
 		if m.release() && key.Matches(msg, m.keys.Back) {
@@ -371,7 +376,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncPaneSizes()
 		return m, m.status.show("could not detect the Wrike data center: "+msg.Reason, true)
 	case StoreChangedMsg:
-		return m, m.reload(msg.Entities)
+		cmd := m.reload(msg.Entities)
+		return m, cmd
 	case ScopesLostMsg:
 		if m.screen == screenFirstRun {
 			// The first run's own picker is on screen and shows the new account's spaces.
@@ -607,7 +613,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case openScopesMsg:
-		return m, m.loadPicker()
+		cmd := m.loadPicker()
+		return m, cmd
 	case toggleSidebarMsg:
 		cmd := m.toggleSidebar()
 		return m, cmd
@@ -619,6 +626,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case pickerLoadedMsg:
+		if msg.seq < m.pickerShown {
+			return m, nil
+		}
+		m.pickerShown = msg.seq
 		if m.screen == screenSettings {
 			if d, ok := m.dialog.(scopesDialog); ok && m.overlay == overlayDialog {
 				// The spaces landed while the box was open, see reload.
@@ -1010,7 +1021,7 @@ func (m Model) onSyncState(state string) (tea.Model, tea.Cmd) {
 }
 
 // reload re-reads what is on screen for the caches that changed.
-func (m Model) reload(entities []string) tea.Cmd {
+func (m *Model) reload(entities []string) tea.Cmd {
 	var cmds []tea.Cmd
 	if slices.Contains(entities, "contacts") || slices.Contains(entities, "workflows") || slices.Contains(entities, "custom_fields") {
 		cmds = append(cmds, m.loadRef())

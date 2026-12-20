@@ -98,6 +98,7 @@ type taskLoadedMsg struct {
 	budget   budgetInfo // where the task's budget lives and what it is, see resolveBudget
 }
 type pickerLoadedMsg struct {
+	seq      int // see Model.pickerSeq
 	spaces   []store.Space
 	projects map[string][]store.Folder // per space id, projects directly under the root
 	followed []store.Scope             // read in the same command, so the Follow box ticks the set as it stands at the read
