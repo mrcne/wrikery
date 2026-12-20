@@ -36,14 +36,15 @@ jobs:
 
   race:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       # -race needs cgo. The pure Go SQLite driver works either way, this job only checks the goroutines.
-      - run: CGO_ENABLED=1 go test -race ./...
+      # go test stops a package after 10 minutes by default, and under -race the interface package takes most of that.
+      - run: CGO_ENABLED=1 go test -race -timeout 15m ./...
 
   release-config:
     runs-on: ubuntu-latest
