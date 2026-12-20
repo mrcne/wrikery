@@ -173,6 +173,12 @@ type Model struct {
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
 	held           held
 	selection      selection
+	// back is the task the last jump from the related box left, and backOn the task it landed on,
+	// the box on that task offers the way back.
+	back   store.Task
+	backOn string
+	// relatedSeq numbers the related boxes, a fetch answer for a box closed or opened again since is dropped.
+	relatedSeq int
 }
 
 func New(o Options) Model {
@@ -700,6 +706,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		next, cmd := m.jumpToTask(msg.task.ID, msg.task.ParentIDs, m.mine(msg.task.ResponsibleIDs))
 		return next, tea.Batch(cmd, leaving)
+	case relatedLoadedMsg:
+		return m.fillRelated(msg)
 	case reachMsg:
 		return m, m.reach(msg)
 	case reachedMsg:
@@ -1151,6 +1159,9 @@ func (m Model) jumpToTask(id string, parents []string, mine bool) (tea.Model, te
 // reached lands the answer to a reach where the ask came from, or drops it when the user has moved on.
 // A fetched task goes the way a search hit or a timesheet row goes, so the jump and the landing rules stay in one place.
 func (m Model) reached(msg reachedMsg) (tea.Model, tea.Cmd) {
+	if msg.origin == reachFromRelated {
+		return m.relatedReached(msg)
+	}
 	if msg.origin == reachFromTimesheet {
 		m.timesheet.fetching = ""
 		if msg.err != nil {
@@ -1277,6 +1288,11 @@ func (m *Model) selectTask(id string) {
 	if id != m.selectedTaskID {
 		m.threadAsked, m.threadWanted = "", ""
 	}
+	// The way back of the related box belongs to the visit of the task the jump landed on.
+	// The jump sets it before it selects that task, any other selection ends it.
+	if id != m.backOn {
+		m.back, m.backOn = store.Task{}, ""
+	}
 	m.selectedTaskID = id
 }
 
@@ -1385,6 +1401,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if d, ok := m.dialog.(actionsDialog); ok && msg.String() == "enter" {
 			return m.runPickedAction(d)
+		}
+		if d, ok := m.dialog.(relatedDialog); ok && msg.String() == "enter" {
+			return m.openRelated(d)
 		}
 		var cmd tea.Cmd
 		m.dialog, cmd = m.dialog.Update(msg)

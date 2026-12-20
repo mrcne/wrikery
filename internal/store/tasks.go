@@ -36,6 +36,8 @@ type TaskRepo interface {
 	ByIDs(ctx context.Context, ids []string) ([]Task, error)
 	FindByTitle(ctx context.Context, fragment string, limit int) ([]Task, error)
 	ByPermalinkID(ctx context.Context, numeric string) (Task, error)
+	// ByPermalinkIDs returns the cached tasks among the numbers from their links, in list order, an unknown number is left out.
+	ByPermalinkIDs(ctx context.Context, numerics []string) ([]Task, error)
 	// UpsertReached writes tasks fetched from outside the followed scopes and stamps them with at, one transaction.
 	UpsertReached(ctx context.Context, tasks []Task, at string) error
 	// ReachedIDs lists the stamped tasks, only those opened since openedSince when it is not empty.
@@ -549,6 +551,23 @@ func (t taskRepo) FindByTitle(ctx context.Context, fragment string, limit int) (
 		out = append(out, task)
 	}
 	return out, nil
+}
+
+// ByPermalinkIDs is ByPermalinkID for several numbers in one statement.
+// No index serves a match on the end of the permalink, so each lookup reads the whole table,
+// and one statement for all the links of a description is one such read instead of one per link.
+func (t taskRepo) ByPermalinkIDs(ctx context.Context, numerics []string) ([]Task, error) {
+	if len(numerics) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(numerics))
+	for i, n := range numerics {
+		args[i] = n
+	}
+	return t.list(ctx, `
+		SELECT `+taskListColumns+` FROM tasks t
+		WHERE instr(t.permalink, 'open.htm?id=') > 0
+		AND substr(t.permalink, instr(t.permalink, 'open.htm?id=') + 12) IN (?`+strings.Repeat(", ?", len(numerics)-1)+`) `+taskListOrder, args...)
 }
 
 // ByPermalinkID finds the task whose permalink ends in open.htm?id=<numeric>, the caller passes digits only.

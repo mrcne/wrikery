@@ -10,6 +10,7 @@ type KeyMap struct {
 	Up, Down, Top, Bottom, HalfDown, HalfUp, Filter, Enter, Left, Right, ToggleDone, Pin, Pinned                                  key.Binding
 	Actions, Comment, CommentEditor, LogTime, Status, Assignee, Dates, EditTitle, EditDescription, Importance, Folders, Open, New key.Binding
 	CopyLink, CopyBranch, CopyID                                                                                                  key.Binding
+	Related                                                                                                                       key.Binding
 	Retry, Discard                                                                                                                key.Binding
 	DayLeft, DayRight, WeekPrev, WeekNext, ThisWeek, Add, Edit, Delete                                                            key.Binding
 	Board, GroupBy, PrevGroup, NextGroup, StatusPrev, StatusNext, ColPrev, ColNext                                                key.Binding
@@ -45,7 +46,7 @@ func defaultKeyMap() KeyMap {
 		Actions: b(".", "actions", "."),
 		Comment: b("c", "comment", "c"), CommentEditor: b("C", "comment in $EDITOR", "C"), LogTime: b("t", "log time", "t"),
 		Status: b("s", "status", "s"), Assignee: b("a", "assignee", "a"), Dates: b("d", "dates", "d"), EditTitle: b("e", "title", "e"), EditDescription: b("E", "description in $EDITOR", "E"), Importance: b("p", "importance", "p"), Folders: b("m", "folders", "m"),
-		New:  b("n", "new task", "n"),
+		Related: b("r", "related tasks", "r"), New: b("n", "new task", "n"),
 		Open: b("o", "open in browser", "o"), CopyLink: b("y", "copy permalink", "y"), CopyBranch: b("Y", "copy branch name", "Y"), CopyID: b("i", "copy task id", "i"),
 
 		Retry: b("r", "retry", "r"), Discard: b("x", "discard", "x"),

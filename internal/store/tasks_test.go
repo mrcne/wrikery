@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"testing"
 	"time"
 )
@@ -834,6 +835,34 @@ func TestByRefLooksUpAnIdOrANumber(t *testing.T) {
 	}
 	if _, err := st.Tasks().ByRef(ctx, TaskRef{Kind: RefNumber, Value: "1"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an unknown number gave %v, want ErrNotFound", err)
+	}
+}
+
+func TestByPermalinkIDsReadsEveryNumberInOneCall(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	us, eu, other := makeTask("T1", "on www"), makeTask("T2", "on the EU host"), makeTask("T3", "a longer number")
+	us.Permalink = "https://www.wrike.com/open.htm?id=501"
+	eu.Permalink = "https://app-eu.wrike.com/open.htm?id=502"
+	// 5010 ends in no number asked for, and starts with one, a prefix match would take it.
+	other.Permalink = "https://www.wrike.com/open.htm?id=5010"
+	if err := st.Tasks().Upsert(ctx, []Task{us, eu, other}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Tasks().ByPermalinkIDs(ctx, []string{"502", "501", "999"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, task := range got {
+		ids = append(ids, task.ID)
+	}
+	sort.Strings(ids)
+	if !reflect.DeepEqual(ids, []string{"T1", "T2"}) {
+		t.Errorf("ByPermalinkIDs gave %v, want T1 and T2", ids)
+	}
+	if got, err := st.Tasks().ByPermalinkIDs(ctx, nil); err != nil || len(got) != 0 {
+		t.Errorf("no numbers gave %v, %v", got, err)
 	}
 }
 

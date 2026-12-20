@@ -125,12 +125,13 @@ const (
 	reachFromSearch    reachOrigin = iota // the quick search, the task opens on the main screen
 	reachFromPick                         // the search in pick mode, the task goes to the time entry box
 	reachFromTimesheet                    // enter on a timesheet row, the task opens beside the grid
+	reachFromRelated                      // enter on a row of the related box, the task opens on the main screen
 )
 
 type reachMsg struct { // intent: fetch a task the cache lacks from Wrike
 	ref    store.TaskRef
-	text   string // what the row shows, the typed text or the id, the answer is matched to it
-	seq    int    // the search seq at the ask, an answer to an older ask is dropped
+	text   string // the row the answer is matched to: the typed text or the id on the search row, the row id in the related box
+	seq    int    // the search seq or the related box's seq at the ask, an answer to an older ask is dropped
 	origin reachOrigin
 }
 type reachedMsg struct { // the answer to a reachMsg, task or err
