@@ -130,6 +130,16 @@ func relatedView(m Model) string {
 
 var enterPress = tea.KeyPressMsg{Code: tea.KeyEnter}
 
+// typeInto types text into the open box one key at a time, the way a person types it.
+// The commands a key starts are dropped, they are the blink of the cursor, which pump would sleep through.
+func typeInto(m Model, s string) Model {
+	for _, r := range s {
+		next, _ := m.Update(keyRunes(string(r)))
+		m = next.(Model)
+	}
+	return m
+}
+
 // The demo's "Fix auth retry loop" has two subtasks, a predecessor and a successor.
 const retryLoop = "IEAATASK00"
 
@@ -147,7 +157,7 @@ func TestRelatedKeyListsTheRelations(t *testing.T) {
 
 func TestRelatedEnterJumpsToTheTask(t *testing.T) {
 	m := onListRow(t, demoModel(t), retryLoop)
-	m = pump(m, keyRunes("r"), keyRunes("write"))
+	m = typeInto(pump(m, keyRunes("r")), "write")
 	if _, e, ok := relatedBox(t, m).picked(); !ok || e.task.Title != "Write the retry test" {
 		t.Fatalf("the highlighted row is %+v, want the subtask", e)
 	}
@@ -195,5 +205,113 @@ func TestRelatedFromTheListFindsTheDescriptionLinks(t *testing.T) {
 		if !strings.Contains(view, want) {
 			t.Errorf("the box lacks %q:\n%s", want, view)
 		}
+	}
+}
+
+// onRetryTest opens the demo subtask "Write the retry test" the way a jump does, its description links a demo task and 1288000, a number the demo lacks.
+func onRetryTest(t *testing.T, m Model) (Model, store.Task) {
+	t.Helper()
+	subs, err := m.opts.Store.Tasks().Subtasks(context.Background(), retryLoop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range subs {
+		if s.Title == "Write the retry test" {
+			return pump(m, openTaskMsg{task: s}), s
+		}
+	}
+	t.Fatal("the demo has no subtask Write the retry test")
+	return m, store.Task{}
+}
+
+// fetchingHook stands in for the engine: it brings a task for 1288000, stored the way the engine stores a task it reached,
+// and answers that Wrike has no such task for anything else.
+func fetchingHook(st *store.Store) func(ctx context.Context, ref store.TaskRef) (store.Task, error) {
+	return func(ctx context.Context, ref store.TaskRef) (store.Task, error) {
+		if ref != (store.TaskRef{Kind: store.RefNumber, Value: "1288000"}) {
+			return store.Task{}, ErrNoSuchTask
+		}
+		task := relTask("IEAAFETCH1", "The old retry test", "1288000")
+		if err := st.Tasks().UpsertReached(ctx, []store.Task{task}, "2026-09-03T12:00:00Z"); err != nil {
+			return store.Task{}, err
+		}
+		return st.Tasks().Get(ctx, task.ID)
+	}
+}
+
+func TestRelatedFetchesATaskTheCacheLacks(t *testing.T) {
+	m, sub := onRetryTest(t, demoModel(t))
+	m.opts.Hooks.Reach = fetchingHook(m.opts.Store)
+	// The address is the one row whose label starts with https.
+	m = typeInto(pump(m, keyRunes("r")), "https")
+	next, cmd := m.Update(enterPress)
+	m = next.(Model)
+	if view := relatedView(m); !strings.Contains(view, "fetching from Wrike...") {
+		t.Errorf("the row does not say it is fetching:\n%s", view)
+	}
+	m = pump(m, collect(cmd)...)
+	if m.overlay != overlayNone || m.selectedTaskID != "IEAAFETCH1" {
+		t.Errorf("after the fetch: overlay %v, selection %q, want no box and the fetched task", m.overlay, m.selectedTaskID)
+	}
+	if m.back.ID != sub.ID {
+		t.Errorf("the back target is %q, want the subtask %q", m.back.ID, sub.ID)
+	}
+}
+
+func TestRelatedFetchFailureStaysInTheBox(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(m *Model)
+		want  string
+	}{
+		{"Wrike has no such task", func(m *Model) {
+			m.opts.Hooks.Reach = func(context.Context, store.TaskRef) (store.Task, error) { return store.Task{}, ErrNoSuchTask }
+		}, "no task with this link on Wrike, or no access"},
+		{"the demo", func(m *Model) { m.opts.Hooks.Reach = nil }, "not available in the demo"},
+		{"offline mode", func(m *Model) { m.opts.Offline = true }, "offline mode, R goes online"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := onRetryTest(t, demoModel(t))
+			tc.setup(&m)
+			m = pump(typeInto(pump(m, keyRunes("r")), "https"), enterPress)
+			d := relatedBox(t, m)
+			view := relatedView(m)
+			if !strings.Contains(view, tc.want) || strings.Contains(view, "fetching from Wrike...") {
+				t.Errorf("the box should say %q and no longer fetch:\n%s", tc.want, view)
+			}
+			if d.fetching != "" {
+				t.Errorf("the box still waits for row %q", d.fetching)
+			}
+		})
+	}
+}
+
+func TestRelatedFetchAnswerForAClosedBoxIsDropped(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		after []tea.Msg
+		box   bool
+	}{
+		{"closed", []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}}, false},
+		{"opened again", []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, keyRunes("r")}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, sub := onRetryTest(t, demoModel(t))
+			m.opts.Hooks.Reach = fetchingHook(m.opts.Store)
+			m = typeInto(pump(m, keyRunes("r")), "https")
+			next, fetch := m.Update(enterPress)
+			m = pump(next.(Model), tc.after...)
+			m = pump(m, collect(fetch)...)
+			if m.selectedTaskID != sub.ID {
+				t.Errorf("the answer moved the selection to %q", m.selectedTaskID)
+			}
+			if tc.box {
+				if d := relatedBox(t, m); d.fetching != "" || d.failed != "" {
+					t.Errorf("the box opened again took the old answer: fetching %q, failed %q", d.fetching, d.failed)
+				}
+			} else if m.overlay != overlayNone {
+				t.Errorf("a box is open after esc, %T", m.dialog)
+			}
+		})
 	}
 }

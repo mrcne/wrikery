@@ -270,6 +270,8 @@ The related tasks of a task that was itself fetched this way are not fetched in 
 Each task is listed once, in the first of these groups that has it.
 A description link counts when it is the address of a task, the `open.htm?id=` link Wrike gives every task, as a link or typed into the text.
 Typing narrows the list, and enter opens the highlighted task the way a search hit opens it, see [The sidebar](#the-sidebar).
+A task the cache does not have, a link into a space you do not follow for example, is fetched from Wrike when you press enter on it.
+Its row says `fetching from Wrike...` until the task arrives and opens, and when the fetch fails the box stays open and says why under the list.
 
 ### Comments and time entries
 

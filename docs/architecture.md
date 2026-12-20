@@ -278,6 +278,7 @@ Every cycle fetches, in one request, the tasks the cache lacks that one of the u
 The window matters because time entry rows outlive their tasks, the rows of other people a thread refresh stored and the user's own rows older than the window would otherwise bring an unfollowed task back for good.
 No scope poll covers a fetched task, so a poll reads the stamped tasks opened in the thread window again and a manual cycle reads all of them, and a task missing from that answer is deleted.
 The interface asks for such a fetch through a hook, the way it asks for a token check, and a command fetches a task argument the cache lacks before it goes on.
+In the interface the search, its pick for a time entry, a timesheet row and a row of the related tasks box ask for it, and each answer lands where its ask came from.
 A fetch runs without the sync lock, it writes task rows in one transaction and touches no cursor.
 
 ### The Effort field

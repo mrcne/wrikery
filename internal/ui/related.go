@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/net/html"
 
 	"github.com/mrcne/wrikery/internal/store"
@@ -180,39 +182,72 @@ func (m Model) showRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
 	if len(msg.entries) == 0 {
 		return m, intent(toastMsg{text: "nothing related to this task"})
 	}
-	d, cmd := newRelatedDialog(t, msg.entries)
+	m.relatedSeq++
+	d, cmd := newRelatedDialog(t, msg.entries, m.relatedSeq)
 	m.openDialog(d)
 	return m, cmd
 }
 
-// openRelated is enter in the related box: the highlighted task opens the way a search hit does.
+// openRelated is enter in the related box: the highlighted task opens the way a search hit does,
+// and a task the cache lacks is fetched first, one at a time, with the box open meanwhile.
 func (m Model) openRelated(d relatedDialog) (tea.Model, tea.Cmd) {
-	_, e, ok := d.picked()
-	if !ok || e.task.ID == "" {
+	id, e, ok := d.picked()
+	if !ok {
 		return m, nil
 	}
+	if e.task.ID != "" {
+		return m.jumpFromRelated(d, e.task)
+	}
+	if d.fetching != "" {
+		return m, nil
+	}
+	d.fetching, d.failed = id, ""
+	m.dialog = d
+	return m, intent(reachMsg{ref: e.ref, text: id, seq: d.seq, origin: reachFromRelated})
+}
+
+// relatedReached lands a fetch the related box asked for: the task opens, or the box says why it did not come.
+// An answer for a box closed or opened again since is dropped, the user has moved on.
+func (m Model) relatedReached(msg reachedMsg) (tea.Model, tea.Cmd) {
+	d, ok := m.dialog.(relatedDialog)
+	if m.overlay != overlayDialog || !ok || d.seq != msg.seq || d.fetching != msg.text {
+		return m, nil
+	}
+	d.fetching = ""
+	if msg.err != nil {
+		d.failed = reachErrorText(msg.ref, msg.err)
+		m.dialog = d
+		return m, nil
+	}
+	return m.jumpFromRelated(d, msg.task)
+}
+
+// jumpFromRelated closes the box and opens the task, remembering the task the jump leaves for the way back.
+func (m Model) jumpFromRelated(d relatedDialog, t store.Task) (tea.Model, tea.Cmd) {
 	m.overlay, m.dialog = overlayNone, nil
 	m.back = d.from
-	t := e.task
 	return m.jumpToTask(t.ID, t.ParentIDs, m.mine(t.ResponsibleIDs))
 }
 
 // relatedDialog lists the tasks related to the one it opened on, narrowed as you type.
 // Enter is the root's, see openRelated, a jump changes more than the box.
 type relatedDialog struct {
-	from    store.Task
-	entries []relatedEntry // the row id is the index here
-	list    checklist
+	from     store.Task
+	entries  []relatedEntry // the row id is the index here
+	list     checklist
+	seq      int    // Model.relatedSeq at the open
+	fetching string // the row whose fetch runs
+	failed   string // why the last fetch failed
 }
 
-func newRelatedDialog(from store.Task, entries []relatedEntry) (relatedDialog, tea.Cmd) {
+func newRelatedDialog(from store.Task, entries []relatedEntry, seq int) (relatedDialog, tea.Cmd) {
 	rows := make([]checkRow, len(entries))
 	for i, e := range entries {
 		rows[i] = checkRow{id: strconv.Itoa(i), label: e.label, section: e.section, hint: e.hint}
 	}
 	list, cmd := newChecklist(rows, nil, "type to narrow down")
 	list.single = true
-	return relatedDialog{from: from, entries: entries, list: list}, cmd
+	return relatedDialog{from: from, entries: entries, list: list, seq: seq}, cmd
 }
 
 // picked is the highlighted row, its id and its entry, false when the filter left none.
@@ -240,8 +275,18 @@ func (d relatedDialog) typed(msg tea.Msg) (dialog, tea.Cmd) {
 
 func (d relatedDialog) View(th Theme, width, height int) string {
 	width = min(width, 60)
+	list := d.list
+	if i, err := strconv.Atoi(d.fetching); err == nil && i < len(list.rows) {
+		// The row says so in its hint, the label is what the filter matches and stays.
+		list.rows = slices.Clone(list.rows)
+		list.rows[i].hint = "fetching from Wrike..."
+	}
 	// Border, filter, blank, blank and the hint take six lines, and each section header one, the rest is the list, twelve at most.
-	body := d.list.view(th, width-2, max(min(12, height-6-d.list.sections()), 3))
+	body := list.view(th, width-2, max(min(12, height-6-list.sections()), 3))
+	if d.failed != "" {
+		// Under the list and not as the hint, where it would cut the title of the row.
+		body += lipgloss.NewStyle().Foreground(th.Error).Render(ansi.Truncate(d.failed, width-2, "...")) + "\n"
+	}
 	body += "\n" + lipgloss.NewStyle().Foreground(th.Muted).Render("enter open   esc close")
 	return th.box("Related to "+d.from.Title, body, width, lipgloss.Height(body)+2, true)
 }

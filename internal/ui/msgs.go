@@ -125,6 +125,7 @@ const (
 	reachFromSearch    reachOrigin = iota // the quick search, the task opens on the main screen
 	reachFromPick                         // the search in pick mode, the task goes to the time entry box
 	reachFromTimesheet                    // enter on a timesheet row, the task opens beside the grid
+	reachFromRelated                      // enter on a row of the related box, the task opens on the main screen
 )
 
 type reachMsg struct { // intent: fetch a task the cache lacks from Wrike

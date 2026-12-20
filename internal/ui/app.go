@@ -175,6 +175,8 @@ type Model struct {
 	selection      selection
 	// back is the task the last jump from the related box left, the next box offers the way back to it.
 	back store.Task
+	// relatedSeq numbers the related boxes, a fetch answer for a box closed or opened again since is dropped.
+	relatedSeq int
 }
 
 func New(o Options) Model {
@@ -1155,6 +1157,9 @@ func (m Model) jumpToTask(id string, parents []string, mine bool) (tea.Model, te
 // reached lands the answer to a reach where the ask came from, or drops it when the user has moved on.
 // A fetched task goes the way a search hit or a timesheet row goes, so the jump and the landing rules stay in one place.
 func (m Model) reached(msg reachedMsg) (tea.Model, tea.Cmd) {
+	if msg.origin == reachFromRelated {
+		return m.relatedReached(msg)
+	}
 	if msg.origin == reachFromTimesheet {
 		m.timesheet.fetching = ""
 		if msg.err != nil {
