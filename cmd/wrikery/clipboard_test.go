@@ -1,11 +1,30 @@
 package main
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+// The copy is an OSC 52 sequence, and GNU screen passes one on to the outer terminal only in DCS pieces of 76 characters.
+func TestOSC52ByTerminal(t *testing.T) {
+	long := strings.Repeat("x", 60) // 80 characters of base64, two pieces under screen
+	b64 := base64.StdEncoding.EncodeToString([]byte(long))
+	for _, tc := range []struct{ term, text, want string }{
+		{"xterm-256color", "hi", "\x1b]52;c;aGk=\x07"},
+		{"", "hi", "\x1b]52;c;aGk=\x07"},
+		{"screen.xterm-256color", long, "\x1bP\x1b]52;c;" + b64[:76] + "\x1b\\\x1bP" + b64[76:] + "\x07\x1b\\"},
+	} {
+		var b strings.Builder
+		writeOSC52(&b, tc.term, tc.text)
+		if b.String() != tc.want {
+			t.Errorf("TERM=%q: wrote %q, want %q", tc.term, b.String(), tc.want)
+		}
+	}
+}
 
 func TestClipboardToolBySession(t *testing.T) {
 	env := func(vars map[string]string) func(string) string {

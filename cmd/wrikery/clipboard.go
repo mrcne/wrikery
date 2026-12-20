@@ -3,13 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"time"
 
-	"github.com/muesli/termenv"
+	"github.com/aymanbagabas/go-osc52/v2"
 )
 
 // clipboardTool picks the tool that fits the session instead of the first one installed.
@@ -35,11 +36,20 @@ func clipboardTool(goos string, env func(string) string) []string {
 	return nil
 }
 
+// writeOSC52 writes the copy as an OSC 52 sequence, wrapped for GNU screen, which passes on only what comes in a DCS.
+func writeOSC52(w io.Writer, term, text string) {
+	seq := osc52.New(text)
+	if strings.HasPrefix(term, "screen") {
+		seq = seq.Screen()
+	}
+	_, _ = seq.WriteTo(w)
+}
+
 // copyText writes an OSC 52 sequence, which reaches the local clipboard through ssh and through tmux when set-clipboard is on,
 // then feeds the session's clipboard tool for the terminals that do not support OSC 52.
 // OSC 52 reports nothing back, so a failing tool is not a failed copy and the error says so.
 func copyText(text string) error {
-	termenv.NewOutput(os.Stdout).Copy(text)
+	writeOSC52(os.Stdout, os.Getenv("TERM"), text)
 	tool := clipboardTool(runtime.GOOS, os.Getenv)
 	if tool == nil {
 		return nil
