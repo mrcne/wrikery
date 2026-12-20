@@ -1288,6 +1288,11 @@ func (m *Model) selectTask(id string) {
 	if id != m.selectedTaskID {
 		m.threadAsked, m.threadWanted = "", ""
 	}
+	// The way back of the related box belongs to the visit of the task the jump landed on.
+	// The jump sets it before it selects that task, any other selection ends it.
+	if id != m.backOn {
+		m.back, m.backOn = store.Task{}, ""
+	}
 	m.selectedTaskID = id
 }
 

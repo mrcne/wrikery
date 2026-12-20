@@ -268,12 +268,13 @@ The related tasks of a task that was itself fetched this way are not fetched in 
 
 `r` opens a box with the tasks related to the selected one: the task it is a subtask of, its subtasks, the other end of each dependency and the tasks its description links to.
 Each task is listed once, in the first of these groups that has it.
-A description link counts when it is the address of a task, the `open.htm?id=` link Wrike gives every task, as a link or typed into the text.
+A description link counts when it is a Wrike address of the `open.htm?id=` kind, as a link or typed into the text.
+Folders and projects have addresses of the same kind, the box lists them as well, and enter on one says that Wrike has no task there.
 Typing narrows the list, and enter opens the highlighted task the way a search hit opens it, see [The sidebar](#the-sidebar).
 A task the cache does not have, a link into a space you do not follow for example, is fetched from Wrike when you press enter on it.
 Its row says `fetching from Wrike...` until the task arrives and opens, and when the fetch fails the box stays open and says why under the list.
 After a jump from the box, the box on the next task starts with `back to` and the task you came from, so `r` and enter take you back.
-It remembers one step only, and going back offers the way to the task you just left.
+It remembers one step only, going back offers the way to the task you just left, and moving to another task ends it.
 
 ### Comments and time entries
 

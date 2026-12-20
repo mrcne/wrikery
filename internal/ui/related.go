@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,8 +27,9 @@ type taskLink struct {
 var taskAddress = regexp.MustCompile(`https?://[^\s<>"]*?open\.htm\?id=[0-9]+`)
 
 // descriptionTaskLinks lists the tasks a description links to, in the order they appear, each once.
-// Wrike makes a link of a pasted address and rewrites the text of a link to one of its tasks to the bare address,
-// so the links come from the href of an anchor and, for an address typed without a link, from the text.
+// About a minute after a write Wrike makes a link of a task address in the text and rewrites the words of a link to one of its tasks
+// to the bare address (checked on the live account), so the links come from the href of an anchor,
+// and from the text for a description read before Wrike did that.
 func descriptionTaskLinks(descHTML string) []taskLink {
 	doc, err := html.Parse(strings.NewReader(descHTML))
 	if err != nil {
@@ -36,7 +39,7 @@ func descriptionTaskLinks(descHTML string) []taskLink {
 	seen := map[string]bool{}
 	add := func(addr string) {
 		ref, ok := store.ParseTaskRef(addr)
-		if !ok || ref.Kind != store.RefNumber || !strings.Contains(addr, "open.htm?id=") || seen[ref.Value] {
+		if !ok || ref.Kind != store.RefNumber || !strings.Contains(addr, "open.htm?id=") || !onWrike(addr) || seen[ref.Value] {
 			return
 		}
 		seen[ref.Value] = true
@@ -58,6 +61,17 @@ func descriptionTaskLinks(descHTML string) []taskLink {
 	}
 	walk(doc)
 	return out
+}
+
+// onWrike tells an address on a Wrike host, any data center, from the same path in another tool.
+// The search takes any host for what the user typed, a description holds text from other people and other tools.
+func onWrike(addr string) bool {
+	u, err := url.Parse(addr)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "wrike.com" || strings.HasSuffix(host, ".wrike.com")
 }
 
 // The sections of the related box, in the order it lists them.
@@ -84,6 +98,13 @@ type relatedEntry struct {
 // The task is read again by id, a list row carries no description.
 func relatedEntries(ctx context.Context, st *store.Store, id string) ([]relatedEntry, error) {
 	task, err := st.Tasks().Get(ctx, id)
+	if errors.Is(err, store.ErrNotFound) && store.IsLocalID(id) {
+		// The create landed between the selection and the read, the box follows the swap the way the detail does.
+		if real, rerr := st.Outbox().RealID(ctx, id); rerr == nil {
+			id = real
+			task, err = st.Tasks().Get(ctx, id)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +196,13 @@ type relatedLoadedMsg struct {
 // letters typed meanwhile belong to the box's filter, on the main screen they would run task keys.
 func (m *Model) openRelatedBox(t store.Task) tea.Cmd {
 	m.relatedSeq++
-	d, cmd := newRelatedDialog(t, m.relatedSeq)
+	var back relatedEntry
+	if m.back.ID != "" && m.backOn == t.ID {
+		// The way back is known without the read and comes first, one step like cd -,
+		// the task it names keeps its place in a section as well.
+		back = relatedEntry{task: m.back, label: "back to " + displayTitle(m.back.Title, m.theme.HidePrefixes)}
+	}
+	d, cmd := newRelatedDialog(t, back, m.relatedSeq)
 	m.openDialog(d)
 	return tea.Batch(cmd, m.loadRelated(t.ID, m.relatedSeq))
 }
@@ -189,7 +216,8 @@ func (m Model) loadRelated(id string, seq int) tea.Cmd {
 }
 
 // fillRelated puts the rows into the box they were read for, a box closed or opened again since drops them.
-// A task with nothing to list closes the box again with a toast instead of leaving it empty.
+// A task with nothing to list closes the box again with a toast instead of leaving it empty,
+// and an enter pressed while the rows were read runs now on the row it finds.
 func (m Model) fillRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
 	d, ok := m.dialog.(relatedDialog)
 	if m.overlay != overlayDialog || !ok || d.seq != msg.seq {
@@ -197,27 +225,30 @@ func (m Model) fillRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.err != nil {
 		m.overlay, m.dialog = overlayNone, nil
+		if errors.Is(msg.err, store.ErrNotFound) {
+			return m, intent(toastMsg{text: "that task is no longer in the cache", isErr: true})
+		}
 		return m, intent(errMsg{msg.err})
 	}
 	// A row names a cached task the way the list does, without the prefixes the config hides.
-	hide := m.theme.HidePrefixes
-	var entries []relatedEntry
-	if m.back.ID != "" && m.backOn == d.from.ID {
-		// The way back comes first, one step like cd -, and the task it names keeps its place in a section as well.
-		entries = append(entries, relatedEntry{task: m.back, label: "back to " + displayTitle(m.back.Title, hide)})
-	}
+	entries := make([]relatedEntry, 0, len(msg.entries))
 	for _, e := range msg.entries {
 		if e.task.ID != "" {
-			e.label = displayTitle(e.task.Title, hide)
+			e.label = displayTitle(e.task.Title, m.theme.HidePrefixes)
 		}
 		entries = append(entries, e)
 	}
-	if len(entries) == 0 {
+	d.reading = false
+	d.show(entries)
+	if len(d.entries) == 0 {
 		m.overlay, m.dialog = overlayNone, nil
 		return m, intent(toastMsg{text: "nothing related to this task"})
 	}
-	d.fill(entries)
 	m.dialog = d
+	if d.enterQueued {
+		d.enterQueued = false
+		return m.openRelated(d)
+	}
 	return m, nil
 }
 
@@ -226,6 +257,10 @@ func (m Model) fillRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
 func (m Model) openRelated(d relatedDialog) (tea.Model, tea.Cmd) {
 	id, e, ok := d.picked()
 	if !ok {
+		if d.reading {
+			d.enterQueued = true
+			m.dialog = d
+		}
 		return m, nil
 	}
 	if e.task.ID != "" {
@@ -234,7 +269,7 @@ func (m Model) openRelated(d relatedDialog) (tea.Model, tea.Cmd) {
 	if d.fetching != "" {
 		return m, nil
 	}
-	d.fetching, d.failed = id, ""
+	d.fetching, d.failed, d.failedRow = id, "", ""
 	m.dialog = d
 	return m, intent(reachMsg{ref: e.ref, text: id, seq: d.seq, origin: reachFromRelated})
 }
@@ -248,11 +283,24 @@ func (m Model) relatedReached(msg reachedMsg) (tea.Model, tea.Cmd) {
 	}
 	d.fetching = ""
 	if msg.err != nil {
-		d.failed = reachErrorText(msg.ref, msg.err)
+		d.failed, d.failedRow = relatedErrorText(msg.ref, msg.err), msg.text
 		m.dialog = d
 		return m, nil
 	}
 	return m.jumpFromRelated(d, msg.task)
+}
+
+// relatedErrorText words a failed fetch for the note under the list, two answers of reachErrorText would mislead there:
+// a folder and a project have a link of the same shape as a task, which the box cannot tell apart before it asks Wrike,
+// and R is a letter for the filter while the box is open.
+func relatedErrorText(ref store.TaskRef, err error) string {
+	switch {
+	case errors.Is(err, ErrNoSuchTask) && ref.Kind == store.RefNumber:
+		return "no task on Wrike: a folder, a project or no access"
+	case errors.Is(err, ErrOffline):
+		return "offline mode, esc and R go online"
+	}
+	return reachErrorText(ref, err)
 }
 
 // jumpFromRelated closes the box and opens the task, remembering the task the jump leaves for the way back.
@@ -265,30 +313,44 @@ func (m Model) jumpFromRelated(d relatedDialog, t store.Task) (tea.Model, tea.Cm
 // relatedDialog lists the tasks related to the one it opened on, narrowed as you type.
 // Enter is the root's, see openRelated, a jump changes more than the box.
 type relatedDialog struct {
-	from     store.Task
-	entries  []relatedEntry // the row id is the index here
-	list     checklist
-	seq      int    // Model.relatedSeq at the open
-	reading  bool   // the rows are not read yet
-	fetching string // the row whose fetch runs
-	failed   string // why the last fetch failed
+	from        store.Task
+	entries     []relatedEntry // the row id is the index here
+	list        checklist
+	back        relatedEntry // the back row, task.ID empty when there is no way back
+	seq         int          // Model.relatedSeq at the open
+	reading     bool         // the rows are not read yet
+	enterQueued bool         // enter came while the rows were read and found no row
+	fetching    string       // the row whose fetch runs
+	failed      string       // why the last fetch failed
+	failedRow   string       // the row the failure is about, the note shows while it is highlighted
 }
 
-func newRelatedDialog(from store.Task, seq int) (relatedDialog, tea.Cmd) {
+func newRelatedDialog(from store.Task, back relatedEntry, seq int) (relatedDialog, tea.Cmd) {
 	list, cmd := newChecklist(nil, nil, "type to narrow down")
 	list.single = true
-	return relatedDialog{from: from, list: list, seq: seq, reading: true}, cmd
+	d := relatedDialog{from: from, back: back, list: list, seq: seq, reading: true}
+	d.show(nil)
+	return d, cmd
 }
 
-// fill puts the rows in, under whatever was typed while they were read.
-func (d *relatedDialog) fill(entries []relatedEntry) {
+// show puts the back row and the rows read in, under whatever was typed meanwhile.
+func (d *relatedDialog) show(read []relatedEntry) {
+	entries := read
+	if d.back.task.ID != "" {
+		entries = append([]relatedEntry{d.back}, read...)
+	}
 	rows := make([]checkRow, len(entries))
 	for i, e := range entries {
 		rows[i] = checkRow{id: strconv.Itoa(i), label: e.label, section: e.section, hint: e.hint}
 	}
-	d.entries, d.reading = entries, false
+	d.entries = entries
 	d.list.rows = rows
 	d.list.applyFilter()
+}
+
+func (d relatedDialog) highlighted(rowID string) bool {
+	id, _, ok := d.picked()
+	return ok && id == rowID
 }
 
 // picked is the highlighted row, its id and its entry, false when the filter left none.
@@ -328,7 +390,7 @@ func (d relatedDialog) View(th Theme, width, height int) string {
 	switch {
 	case d.reading:
 		note = lipgloss.NewStyle().Foreground(th.Muted).Render("reading...")
-	case d.failed != "":
+	case d.failed != "" && d.highlighted(d.failedRow):
 		// Under the list and not as the hint, where it would cut the title of the row.
 		note = lipgloss.NewStyle().Foreground(th.Error).Render(ansi.Truncate(d.failed, width-2, "..."))
 	}

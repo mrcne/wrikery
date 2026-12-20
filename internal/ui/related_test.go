@@ -35,6 +35,9 @@ func TestDescriptionTaskLinks(t *testing.T) {
 		{"two tasks in order", `<p>https://www.wrike.com/open.htm?id=2 <a href="https://www.wrike.com/open.htm?id=1">one</a></p>`,
 			[]taskLink{num("2", "https://www.wrike.com/open.htm?id=2"), num("1", "https://www.wrike.com/open.htm?id=1")}},
 		{"other links", `<p><a href="https://developers.wrike.com/">API</a> https://www.wrike.com/open.htm?id=abc</p>`, nil},
+		{"the same path on another host", `<p><a href="https://tracker.example.com/open.htm?id=4521">bug</a> https://wrike.com.example.org/open.htm?id=4522</p>`, nil},
+		{"a data center host and an encoded equals sign", `<p><a href="https://app-us2.wrike.com/open.htm?id&#61;77">x</a></p>`,
+			[]taskLink{num("77", "https://app-us2.wrike.com/open.htm?id=77")}},
 		{"nothing", ``, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -269,9 +272,10 @@ func TestRelatedFetchFailureStaysInTheBox(t *testing.T) {
 	}{
 		{"Wrike has no such task", func(m *Model) {
 			m.opts.Hooks.Reach = func(context.Context, store.TaskRef) (store.Task, error) { return store.Task{}, ErrNoSuchTask }
-		}, "no task with this link on Wrike, or no access"},
+		}, "no task on Wrike: a folder, a project or no access"},
 		{"the demo", func(m *Model) { m.opts.Hooks.Reach = nil }, "not available in the demo"},
-		{"offline mode", func(m *Model) { m.opts.Offline = true }, "offline mode, R goes online"},
+		// R is a letter for the filter while the box is open.
+		{"offline mode", func(m *Model) { m.opts.Offline = true }, "offline mode, esc and R go online"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := onRetryTest(t, demoModel(t))
@@ -392,7 +396,7 @@ func TestRelatedBoxOpensBeforeItsRowsLand(t *testing.T) {
 	}
 }
 
-// A sync can take the task away between r and the read, the box closes and says why instead of reading forever.
+// A sync can take the task away between r and the read, the box closes and says so in the words of the detail pane.
 func TestRelatedBoxClosesWhenItsReadFails(t *testing.T) {
 	m := onListRow(t, demoModel(t), "IEAATASK06")
 	next, read := m.Update(keyRunes("r"))
@@ -411,11 +415,9 @@ func TestRelatedBoxClosesWhenItsReadFails(t *testing.T) {
 	if m.overlay != overlayNone {
 		t.Errorf("the box stays open after a failed read, %T", m.dialog)
 	}
-	// The error goes the way every failed read goes, an errMsg the root shows in the status bar.
-	if msgs := collect(cmd); len(msgs) != 1 {
-		t.Errorf("the failed read answered %#v, want the error", msgs)
-	} else if _, ok := msgs[0].(errMsg); !ok {
-		t.Errorf("the failed read answered %#v, want the error", msgs[0])
+	want := toastMsg{text: "that task is no longer in the cache", isErr: true}
+	if msgs := collect(cmd); len(msgs) != 1 || msgs[0] != want {
+		t.Errorf("the failed read answered %#v, want %#v", msgs, want)
 	}
 }
 
@@ -427,8 +429,9 @@ func TestRelatedBoxFitsAShortTerminal(t *testing.T) {
 			entries = append(entries, relatedEntry{section: section, task: store.Task{ID: fmt.Sprint(i, j)}, label: fmt.Sprint("task ", i, j)})
 		}
 	}
-	d, _ := newRelatedDialog(store.Task{Title: "Short terminal"}, 1)
-	d.fill(entries)
+	d, _ := newRelatedDialog(store.Task{Title: "Short terminal"}, relatedEntry{}, 1)
+	d.reading = false
+	d.show(entries)
 	for _, failed := range []string{"", "no task with this link on Wrike, or no access"} {
 		d.failed = failed
 		// From 14 lines on, below that the list keeps its three rows the way every box does.
@@ -486,5 +489,92 @@ func TestRelatedBackRowOnlyOnTheTaskTheJumpLandedOn(t *testing.T) {
 	m = pump(pump(m, openTaskMsg{task: elsewhere}), keyRunes("r"))
 	if m.overlay != overlayNone || m.status.toast != "nothing related to this task" {
 		t.Errorf("a task reached by the search offers %T, toast %q, want no way back", m.dialog, m.status.toast)
+	}
+}
+
+// r and enter typed back to back, by a person or a script, open the row the read brings, enter is not lost to the read.
+func TestRelatedEnterBeforeTheRowsLandIsKept(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	next, read := m.Update(keyRunes("r"))
+	m = typeInto(next.(Model), "write")
+	next, _ = m.Update(enterPress)
+	m = pump(next.(Model), collect(read)...)
+	if m.overlay != overlayNone || m.detail.task.Title != "Write the retry test" {
+		t.Errorf("after the read: overlay %v, detail %q, want the subtask opened", m.overlay, m.detail.task.Title)
+	}
+}
+
+// The way back is known before the read, r and enter go back at once.
+func TestRelatedBackRowIsThereBeforeTheRead(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(typeInto(pump(m, keyRunes("r")), "write"), enterPress)
+	next, _ := m.Update(keyRunes("r"))
+	m = next.(Model)
+	if e := firstRow(t, m); e.label != "back to Fix auth retry loop" {
+		t.Fatalf("before the read the box opens on %q, want the back row", e.label)
+	}
+	m = pump(m, enterPress)
+	if m.selectedTaskID != retryLoop {
+		t.Errorf("enter before the read went to %q, want %q", m.selectedTaskID, retryLoop)
+	}
+}
+
+// The way back belongs to the visit: leaving the task the jump landed on and coming back to it another way drops it.
+func TestRelatedBackRowEndsWithTheVisit(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(typeInto(pump(m, keyRunes("r")), "write"), enterPress)
+	sub := m.detail.task
+	elsewhere, err := m.opts.Store.Tasks().Get(context.Background(), "IEAATASK06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = pump(pump(m, openTaskMsg{task: elsewhere}), openTaskMsg{task: sub})
+	m = pump(m, keyRunes("r"))
+	if e := firstRow(t, m); e.section == "" {
+		t.Errorf("back on the subtask by the search the box opens on %q, the way back is from an earlier visit", e.label)
+	}
+}
+
+// A row can still carry the local id of a create that landed a moment ago, the read follows the swap the way the detail does.
+func TestRelatedEntriesFollowACreateThatLanded(t *testing.T) {
+	st := rootTestOptions(t).Store
+	ctx := context.Background()
+	if err := st.Tasks().Upsert(ctx, []store.Task{relTask("L1", "The linked one", "501")}); err != nil {
+		t.Fatal(err)
+	}
+	outboxID, err := st.Outbox().EnqueueTaskCreate(ctx, "F1", store.TaskCreatePayload{Title: "Just made"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err := st.Tasks().FindByTitle(ctx, "Just made", 1)
+	if err != nil || len(queued) != 1 || !store.IsLocalID(queued[0].ID) {
+		t.Fatalf("the queued create is %+v, %v", queued, err)
+	}
+	landed := relTask("R1", "Just made", "600")
+	landed.Description = `<p>https://www.wrike.com/open.htm?id=501</p>`
+	if err := st.Outbox().CompleteTaskCreate(ctx, outboxID, landed); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := relatedEntries(ctx, st, queued[0].ID)
+	if err != nil || len(entries) != 1 || entries[0].task.ID != "L1" {
+		t.Errorf("the read on the local id gave %+v, %v, want the link of the landed task", entries, err)
+	}
+}
+
+// The note under the list names no row, so it shows only while the row it is about is highlighted.
+func TestRelatedFailureNoteFollowsItsRow(t *testing.T) {
+	m, _ := onRetryTest(t, demoModel(t))
+	// The subtask's box: its parent, the linked demo task, then the address the demo lacks.
+	m = pump(pump(m, keyRunes("r")), downKey, downKey, enterPress)
+	if !strings.Contains(relatedView(m), "not available in the demo") {
+		t.Fatalf("the failed fetch left no note:\n%s", relatedView(m))
+	}
+	m = pump(m, upKey)
+	if strings.Contains(relatedView(m), "not available in the demo") {
+		t.Errorf("the note stays under another row:\n%s", relatedView(m))
+	}
+	m = pump(m, downKey)
+	if !strings.Contains(relatedView(m), "not available in the demo") {
+		t.Errorf("the note is gone from its own row:\n%s", relatedView(m))
 	}
 }

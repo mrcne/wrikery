@@ -92,8 +92,8 @@ var descriptions = []string{
 	``,
 }
 
-// retryTestDescription links a cached task and a number the demo has no task for, as Wrike writes a link it made of a pasted address,
-// so the related box shows a description link of each kind.
+// retryTestDescription links a cached task and a number the demo has no task for, the way Wrike stores a link to one of its tasks,
+// with the address as the words of the link (checked on the live account), so the related box shows a description link of each kind.
 func retryTestDescription(linked string) string {
 	const missing = "https://www.wrike.com/open.htm?id=1288000"
 	return `<p>Cover the 401 case first. The loader change in <a href="` + linked + `">` + linked + `</a> touches the same client,` +
