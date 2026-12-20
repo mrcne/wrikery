@@ -485,7 +485,9 @@ The sync scenarios cover offline, rate limits, rejected writes, tasks deleted on
 One more test drives the real client against a local fixture server end to end.
 
 CI runs golangci-lint and the tests on Linux and macOS through GitHub Actions, with cgo disabled like the build.
-The same job checks that go.mod and go.sum are tidy, and two more jobs run the tests under the race detector with cgo on and run govulncheck.
+The same job checks that go.mod and go.sum are tidy, and a second job runs the tests under the race detector with cgo on.
+govulncheck runs in its own workflow, on every push and pull request and once a day on main.
+The daily run is there for the standard library: go.mod names the exact Go toolchain that CI and the releases build with, and a Go security release does not cause a push.
 Releases are single static binaries for Linux and macOS on amd64 and arm64.
 `make cross` builds all four.
 A pushed `v*` tag runs goreleaser through GitHub Actions: it builds the four archives, each with the manual page inside, an SPDX SBOM per archive and `checksums.txt` with a keyless Sigstore signature, publishes the GitHub release and pushes a Homebrew cask to `mrcne/homebrew-tap`, which installs the manual as well.
