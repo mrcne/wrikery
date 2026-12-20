@@ -272,6 +272,8 @@ A description link counts when it is the address of a task, the `open.htm?id=` l
 Typing narrows the list, and enter opens the highlighted task the way a search hit opens it, see [The sidebar](#the-sidebar).
 A task the cache does not have, a link into a space you do not follow for example, is fetched from Wrike when you press enter on it.
 Its row says `fetching from Wrike...` until the task arrives and opens, and when the fetch fails the box stays open and says why under the list.
+After a jump from the box, the box on the next task starts with `back to` and the task you came from, so `r` and enter take you back.
+It remembers one step only, and going back offers the way to the task you just left.
 
 ### Comments and time entries
 

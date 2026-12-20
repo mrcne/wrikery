@@ -315,3 +315,56 @@ func TestRelatedFetchAnswerForAClosedBoxIsDropped(t *testing.T) {
 		})
 	}
 }
+
+// firstRow is the row the box opens on, the highlighted one.
+func firstRow(t *testing.T, m Model) relatedEntry {
+	t.Helper()
+	_, e, ok := relatedBox(t, m).picked()
+	if !ok {
+		t.Fatal("the box has no row")
+	}
+	return e
+}
+
+func TestRelatedBackRowSwapsTheTwoTasks(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(typeInto(pump(m, keyRunes("r")), "write"), enterPress)
+	sub := m.selectedTaskID
+	m = pump(m, keyRunes("r"))
+	if e := firstRow(t, m); e.label != "back to Fix auth retry loop" || e.section != "" {
+		t.Errorf("the box on the subtask opens on %q in %q, want the back row", e.label, e.section)
+	}
+	if view := relatedView(m); !strings.Contains(view, "Subtask of") {
+		t.Errorf("the parent should stay in its section beside the back row:\n%s", view)
+	}
+	m = pump(m, enterPress)
+	if m.selectedTaskID != retryLoop || m.back.ID != sub {
+		t.Errorf("the back row went to %q and remembers %q, want %q and %q", m.selectedTaskID, m.back.ID, retryLoop, sub)
+	}
+	m = pump(m, keyRunes("r"))
+	if e := firstRow(t, m); e.label != "back to Write the retry test" {
+		t.Errorf("after the way back the box opens on %q, want the way to the subtask again", e.label)
+	}
+}
+
+func TestRelatedBackRowOnlyAfterAJumpFromTheBox(t *testing.T) {
+	// A jump from the search, the way onRetryTest gets there, leaves no way back.
+	m, _ := onRetryTest(t, demoModel(t))
+	m = pump(m, keyRunes("r"))
+	if e := firstRow(t, m); e.section != sectionSupers {
+		t.Errorf("the box opens on %q in %q, want the parent and no back row", e.label, e.section)
+	}
+}
+
+func TestRelatedBackRowAloneOpensTheBox(t *testing.T) {
+	// The demo task the subtask's description links to has nothing related of its own.
+	m, _ := onRetryTest(t, demoModel(t))
+	m = pump(typeInto(pump(m, keyRunes("r")), "remove"), enterPress)
+	if m.selectedTaskID != "IEAATASK05" {
+		t.Fatalf("the jump went to %q", m.selectedTaskID)
+	}
+	m = pump(m, keyRunes("r"))
+	if e := firstRow(t, m); e.label != "back to Write the retry test" || len(relatedBox(t, m).entries) != 1 {
+		t.Errorf("the box should hold the back row alone, it opens on %q with %d rows", e.label, len(relatedBox(t, m).entries))
+	}
+}

@@ -179,11 +179,16 @@ func (m Model) showRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
 	if m.overlay != overlayNone || !ok || t.ID != msg.taskID {
 		return m, nil
 	}
-	if len(msg.entries) == 0 {
+	entries := msg.entries
+	if m.back.ID != "" && m.back.ID != msg.taskID {
+		// The way back comes first, one step like cd -, and the task it names keeps its place in a section as well.
+		entries = append([]relatedEntry{{task: m.back, label: "back to " + m.back.Title}}, entries...)
+	}
+	if len(entries) == 0 {
 		return m, intent(toastMsg{text: "nothing related to this task"})
 	}
 	m.relatedSeq++
-	d, cmd := newRelatedDialog(t, msg.entries, m.relatedSeq)
+	d, cmd := newRelatedDialog(t, entries, m.relatedSeq)
 	m.openDialog(d)
 	return m, cmd
 }
