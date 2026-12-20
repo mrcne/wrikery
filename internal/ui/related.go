@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -138,59 +137,88 @@ func relatedEntries(ctx context.Context, st *store.Store, id string) ([]relatedE
 		}
 	}
 	self := taskNumber(task.Permalink)
-	for _, link := range descriptionTaskLinks(task.Description) {
+	links := descriptionTaskLinks(task.Description)
+	numbers := make([]string, 0, len(links))
+	for _, link := range links {
+		numbers = append(numbers, link.ref.Value)
+	}
+	linked, err := st.Tasks().ByPermalinkIDs(ctx, numbers)
+	if err != nil {
+		return nil, err
+	}
+	byNumber := make(map[string]store.Task, len(linked))
+	for _, t := range linked {
+		byNumber[taskNumber(t.Permalink)] = t
+	}
+	for _, link := range links {
 		if link.ref.Value == self {
 			continue
 		}
-		t, err := st.Tasks().ByRef(ctx, link.ref)
-		switch {
-		case err == nil:
+		if t, ok := byNumber[link.ref.Value]; ok {
 			add(sectionLinks, t, "")
-		case errors.Is(err, store.ErrNotFound):
-			out = append(out, relatedEntry{section: sectionLinks, ref: link.ref, label: link.addr})
-		default:
-			return nil, err
+			continue
 		}
+		out = append(out, relatedEntry{section: sectionLinks, ref: link.ref, label: link.addr})
 	}
 	return out, nil
 }
 
-// relatedLoadedMsg carries the rows of the related box, read for the task the key was pressed on.
+// relatedLoadedMsg carries the rows read for the related box numbered seq.
 type relatedLoadedMsg struct {
-	taskID  string
+	seq     int
 	entries []relatedEntry
+	err     error
 }
 
-// loadRelated reads the rows of the related box for a task, the box opens when they land, see showRelated.
-func (m Model) loadRelated(id string) tea.Cmd {
+// openRelatedBox opens the related box on a task at once and reads its rows, which fill the box when they land.
+// The read scans the cache for the description links and takes a while on a large one,
+// letters typed meanwhile belong to the box's filter, on the main screen they would run task keys.
+func (m *Model) openRelatedBox(t store.Task) tea.Cmd {
+	m.relatedSeq++
+	d, cmd := newRelatedDialog(t, m.relatedSeq)
+	m.openDialog(d)
+	return tea.Batch(cmd, m.loadRelated(t.ID, m.relatedSeq))
+}
+
+func (m Model) loadRelated(id string, seq int) tea.Cmd {
 	st := m.opts.Store
 	return func() tea.Msg {
 		entries, err := relatedEntries(context.Background(), st, id)
-		if err != nil {
-			return errMsg{err}
-		}
-		return relatedLoadedMsg{taskID: id, entries: entries}
+		return relatedLoadedMsg{seq: seq, entries: entries, err: err}
 	}
 }
 
-// showRelated opens the related box on the rows read for it, while the keys are still on that task and nothing else is open.
-func (m Model) showRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
-	t, ok := m.selectedTask()
-	if m.overlay != overlayNone || !ok || t.ID != msg.taskID {
+// fillRelated puts the rows into the box they were read for, a box closed or opened again since drops them.
+// A task with nothing to list closes the box again with a toast instead of leaving it empty.
+func (m Model) fillRelated(msg relatedLoadedMsg) (tea.Model, tea.Cmd) {
+	d, ok := m.dialog.(relatedDialog)
+	if m.overlay != overlayDialog || !ok || d.seq != msg.seq {
 		return m, nil
 	}
-	entries := msg.entries
-	if m.back.ID != "" && m.back.ID != msg.taskID {
+	if msg.err != nil {
+		m.overlay, m.dialog = overlayNone, nil
+		return m, intent(errMsg{msg.err})
+	}
+	// A row names a cached task the way the list does, without the prefixes the config hides.
+	hide := m.theme.HidePrefixes
+	var entries []relatedEntry
+	if m.back.ID != "" && m.backOn == d.from.ID {
 		// The way back comes first, one step like cd -, and the task it names keeps its place in a section as well.
-		entries = append([]relatedEntry{{task: m.back, label: "back to " + m.back.Title}}, entries...)
+		entries = append(entries, relatedEntry{task: m.back, label: "back to " + displayTitle(m.back.Title, hide)})
+	}
+	for _, e := range msg.entries {
+		if e.task.ID != "" {
+			e.label = displayTitle(e.task.Title, hide)
+		}
+		entries = append(entries, e)
 	}
 	if len(entries) == 0 {
+		m.overlay, m.dialog = overlayNone, nil
 		return m, intent(toastMsg{text: "nothing related to this task"})
 	}
-	m.relatedSeq++
-	d, cmd := newRelatedDialog(t, entries, m.relatedSeq)
-	m.openDialog(d)
-	return m, cmd
+	d.fill(entries)
+	m.dialog = d
+	return m, nil
 }
 
 // openRelated is enter in the related box: the highlighted task opens the way a search hit does,
@@ -230,7 +258,7 @@ func (m Model) relatedReached(msg reachedMsg) (tea.Model, tea.Cmd) {
 // jumpFromRelated closes the box and opens the task, remembering the task the jump leaves for the way back.
 func (m Model) jumpFromRelated(d relatedDialog, t store.Task) (tea.Model, tea.Cmd) {
 	m.overlay, m.dialog = overlayNone, nil
-	m.back = d.from
+	m.back, m.backOn = d.from, t.ID
 	return m.jumpToTask(t.ID, t.ParentIDs, m.mine(t.ResponsibleIDs))
 }
 
@@ -241,18 +269,26 @@ type relatedDialog struct {
 	entries  []relatedEntry // the row id is the index here
 	list     checklist
 	seq      int    // Model.relatedSeq at the open
+	reading  bool   // the rows are not read yet
 	fetching string // the row whose fetch runs
 	failed   string // why the last fetch failed
 }
 
-func newRelatedDialog(from store.Task, entries []relatedEntry, seq int) (relatedDialog, tea.Cmd) {
+func newRelatedDialog(from store.Task, seq int) (relatedDialog, tea.Cmd) {
+	list, cmd := newChecklist(nil, nil, "type to narrow down")
+	list.single = true
+	return relatedDialog{from: from, list: list, seq: seq, reading: true}, cmd
+}
+
+// fill puts the rows in, under whatever was typed while they were read.
+func (d *relatedDialog) fill(entries []relatedEntry) {
 	rows := make([]checkRow, len(entries))
 	for i, e := range entries {
 		rows[i] = checkRow{id: strconv.Itoa(i), label: e.label, section: e.section, hint: e.hint}
 	}
-	list, cmd := newChecklist(rows, nil, "type to narrow down")
-	list.single = true
-	return relatedDialog{from: from, entries: entries, list: list, seq: seq}, cmd
+	d.entries, d.reading = entries, false
+	d.list.rows = rows
+	d.list.applyFilter()
 }
 
 // picked is the highlighted row, its id and its entry, false when the filter left none.
@@ -286,11 +322,23 @@ func (d relatedDialog) View(th Theme, width, height int) string {
 		list.rows = slices.Clone(list.rows)
 		list.rows[i].hint = "fetching from Wrike..."
 	}
-	// Border, filter, blank, blank and the hint take six lines, and each section header one, the rest is the list, twelve at most.
-	body := list.view(th, width-2, max(min(12, height-6-list.sections()), 3))
-	if d.failed != "" {
+	// Border, filter, blank, blank and the hint take six lines, each section header one and a line under the list one more,
+	// the rest is the list, twelve at most.
+	note := ""
+	switch {
+	case d.reading:
+		note = lipgloss.NewStyle().Foreground(th.Muted).Render("reading...")
+	case d.failed != "":
 		// Under the list and not as the hint, where it would cut the title of the row.
-		body += lipgloss.NewStyle().Foreground(th.Error).Render(ansi.Truncate(d.failed, width-2, "...")) + "\n"
+		note = lipgloss.NewStyle().Foreground(th.Error).Render(ansi.Truncate(d.failed, width-2, "..."))
+	}
+	rows := height - 6 - list.sections()
+	if note != "" {
+		rows--
+	}
+	body := list.view(th, width-2, max(min(12, rows), 3))
+	if note != "" {
+		body += note + "\n"
 	}
 	body += "\n" + lipgloss.NewStyle().Foreground(th.Muted).Render("enter open   esc close")
 	return th.box("Related to "+d.from.Title, body, width, lipgloss.Height(body)+2, true)

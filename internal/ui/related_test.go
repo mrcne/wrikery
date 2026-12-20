@@ -2,13 +2,16 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mrcne/wrikery/internal/config"
 	"github.com/mrcne/wrikery/internal/demo"
 	"github.com/mrcne/wrikery/internal/store"
 )
@@ -366,5 +369,122 @@ func TestRelatedBackRowAloneOpensTheBox(t *testing.T) {
 	m = pump(m, keyRunes("r"))
 	if e := firstRow(t, m); e.label != "back to Write the retry test" || len(relatedBox(t, m).entries) != 1 {
 		t.Errorf("the box should hold the back row alone, it opens on %q with %d rows", e.label, len(relatedBox(t, m).entries))
+	}
+}
+
+// The rows of the box are read from the store, which takes a while on a large cache.
+// Letters typed meanwhile belong to the box, on the main screen they would run task keys.
+func TestRelatedBoxOpensBeforeItsRowsLand(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	next, read := m.Update(keyRunes("r"))
+	m = next.(Model)
+	relatedBox(t, m)
+	if view := relatedView(m); !strings.Contains(view, "reading...") {
+		t.Errorf("the box should say it is reading:\n%s", view)
+	}
+	m = typeInto(m, "write")
+	m = pump(m, collect(read)...)
+	if e := firstRow(t, m); e.label != "Write the retry test" {
+		t.Errorf("the rows landed under the typed filter on %q, want the subtask", e.label)
+	}
+	if view := relatedView(m); strings.Contains(view, "reading...") {
+		t.Errorf("the box still says reading after the rows landed:\n%s", view)
+	}
+}
+
+// A sync can take the task away between r and the read, the box closes and says why instead of reading forever.
+func TestRelatedBoxClosesWhenItsReadFails(t *testing.T) {
+	m := onListRow(t, demoModel(t), "IEAATASK06")
+	next, read := m.Update(keyRunes("r"))
+	m = next.(Model)
+	if err := m.opts.Store.Tasks().Delete(context.Background(), "IEAATASK06"); err != nil {
+		t.Fatal(err)
+	}
+	var loaded tea.Msg
+	for _, msg := range collect(read) {
+		if l, ok := msg.(relatedLoadedMsg); ok {
+			loaded = l
+		}
+	}
+	next, cmd := m.Update(loaded)
+	m = next.(Model)
+	if m.overlay != overlayNone {
+		t.Errorf("the box stays open after a failed read, %T", m.dialog)
+	}
+	// The error goes the way every failed read goes, an errMsg the root shows in the status bar.
+	if msgs := collect(cmd); len(msgs) != 1 {
+		t.Errorf("the failed read answered %#v, want the error", msgs)
+	} else if _, ok := msgs[0].(errMsg); !ok {
+		t.Errorf("the failed read answered %#v, want the error", msgs[0])
+	}
+}
+
+func TestRelatedBoxFitsAShortTerminal(t *testing.T) {
+	th := NewTheme(config.UIConfig{Theme: "dark", ASCII: true})
+	var entries []relatedEntry
+	for i, section := range []string{sectionSupers, sectionSubs, sectionDeps, sectionLinks} {
+		for j := 0; j < 3; j++ {
+			entries = append(entries, relatedEntry{section: section, task: store.Task{ID: fmt.Sprint(i, j)}, label: fmt.Sprint("task ", i, j)})
+		}
+	}
+	d, _ := newRelatedDialog(store.Task{Title: "Short terminal"}, 1)
+	d.fill(entries)
+	for _, failed := range []string{"", "no task with this link on Wrike, or no access"} {
+		d.failed = failed
+		// From 14 lines on, below that the list keeps its three rows the way every box does.
+		for height := 14; height <= 30; height++ {
+			if h := lipgloss.Height(d.View(th, 80, height)); h > height {
+				t.Errorf("with the failure %q the box is %d lines in %d", failed, h, height)
+			}
+		}
+	}
+}
+
+// The same row of a box opened again asks again, the answer to the old ask must not land in the new box,
+// it could be a failure from before the user went online.
+func TestRelatedFetchAnswerForAnOlderBoxIsDropped(t *testing.T) {
+	m, sub := onRetryTest(t, demoModel(t))
+	m.opts.Hooks.Reach = fetchingHook(m.opts.Store)
+	next, oldFetch := typeInto(pump(m, keyRunes("r")), "https").Update(enterPress)
+	m = pump(next.(Model), tea.KeyPressMsg{Code: tea.KeyEscape})
+	next, _ = typeInto(pump(m, keyRunes("r")), "https").Update(enterPress)
+	m = pump(next.(Model), collect(oldFetch)...)
+	if m.selectedTaskID != sub.ID {
+		t.Errorf("the old answer moved the selection to %q", m.selectedTaskID)
+	}
+	if d := relatedBox(t, m); d.fetching == "" {
+		t.Error("the new box stopped waiting for its own answer")
+	}
+}
+
+// A prefix the config hides on every row is hidden in the box too, the back row included.
+func TestRelatedRowsHideTheConfiguredPrefixes(t *testing.T) {
+	cfg := rootTestOptions(t).Config
+	cfg.UI.HidePrefixes = []string{"Add", "Fix"}
+	m := onListRow(t, demoModelWith(t, cfg), retryLoop)
+	m = pump(typeInto(pump(m, keyRunes("r")), "write"), enterPress)
+	m = pump(m, keyRunes("r"))
+	view := relatedView(m)
+	for _, want := range []string{"back to auth retry loop", "  auth retry loop"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the box lacks %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "to Fix auth") || strings.Contains(view, "  Fix auth") {
+		t.Errorf("a row keeps the hidden prefix:\n%s", view)
+	}
+}
+
+// The way back belongs to the task the jump landed on, a task reached another way did not come from there.
+func TestRelatedBackRowOnlyOnTheTaskTheJumpLandedOn(t *testing.T) {
+	m := onListRow(t, demoModel(t), retryLoop)
+	m = pump(typeInto(pump(m, keyRunes("r")), "write"), enterPress)
+	elsewhere, err := m.opts.Store.Tasks().Get(context.Background(), "IEAATASK06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = pump(pump(m, openTaskMsg{task: elsewhere}), keyRunes("r"))
+	if m.overlay != overlayNone || m.status.toast != "nothing related to this task" {
+		t.Errorf("a task reached by the search offers %T, toast %q, want no way back", m.dialog, m.status.toast)
 	}
 }

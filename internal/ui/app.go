@@ -173,8 +173,10 @@ type Model struct {
 	lastClick      click  // what the last click landed on, a second one there in time is a double click
 	held           held
 	selection      selection
-	// back is the task the last jump from the related box left, the next box offers the way back to it.
-	back store.Task
+	// back is the task the last jump from the related box left, and backOn the task it landed on,
+	// the box on that task offers the way back.
+	back   store.Task
+	backOn string
 	// relatedSeq numbers the related boxes, a fetch answer for a box closed or opened again since is dropped.
 	relatedSeq int
 }
@@ -705,7 +707,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next, cmd := m.jumpToTask(msg.task.ID, msg.task.ParentIDs, m.mine(msg.task.ResponsibleIDs))
 		return next, tea.Batch(cmd, leaving)
 	case relatedLoadedMsg:
-		return m.showRelated(msg)
+		return m.fillRelated(msg)
 	case reachMsg:
 		return m, m.reach(msg)
 	case reachedMsg:

@@ -121,7 +121,7 @@ func taskActionTable(k KeyMap) []taskAction {
 			})
 		}},
 		{key: k.Related, run: func(m *Model) tea.Cmd {
-			return m.withTask(func(t store.Task) tea.Cmd { return m.loadRelated(t.ID) })
+			return m.withTask(m.openRelatedBox)
 		}},
 		{key: k.Open, run: func(m *Model) tea.Cmd {
 			return m.withTask(func(t store.Task) tea.Cmd {
