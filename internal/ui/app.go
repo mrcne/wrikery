@@ -316,6 +316,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		msg = legacyKey(msg)
 		// A key moves what is on screen, the selection was made on the screen before.
 		m.selection = selection{}
 		if m.release() && key.Matches(msg, m.keys.Back) {

@@ -1,6 +1,9 @@
 package ui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+)
 
 type KeyMap struct {
 	Quit, Help, Search, Timesheet, Changes, Inbox, Settings, Refresh, NextPane, PrevPane, Back, HideSidebar                       key.Binding
@@ -90,4 +93,21 @@ func (k KeyMap) changes() []key.Binding {
 
 func (k KeyMap) inbox() []key.Binding {
 	return []key.Binding{k.Down, k.Up, k.Top, k.Bottom, k.HalfDown, k.HalfUp, k.Enter}
+}
+
+// legacyKey turns a key that only some terminals tell apart into the key every other terminal sends for it.
+// bubbletea asks each terminal for the Kitty keyboard protocol and for modifyOtherKeys,
+// and with either one ctrl+[ no longer arrives as esc, ctrl+m and shift+enter as enter or ctrl+i as tab.
+// See https://sw.kovidgoyal.net/kitty/keyboard-protocol/#disambiguate-escape-codes.
+// The bindings and the text fields know only the old keys.
+func legacyKey(k tea.KeyPressMsg) tea.KeyPressMsg {
+	switch k.String() {
+	case "ctrl+[":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "ctrl+m", "shift+enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "ctrl+i":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	}
+	return k
 }

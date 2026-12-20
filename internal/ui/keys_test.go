@@ -78,3 +78,39 @@ func TestKeyGroupsFollowTheOverlay(t *testing.T) {
 		t.Errorf("the inbox key is missing from Everywhere or enter from the inbox: %+v, %+v", groups[0], groups[6])
 	}
 }
+
+// bubbletea asks every terminal for the Kitty keyboard protocol and for modifyOtherKeys.
+// kitty, ghostty, wezterm and xterm then report ctrl+i, ctrl+m, shift+enter and ctrl+[ as keys of their own.
+// Other terminals send tab, enter and esc for them, and the keys must keep doing what those do.
+func TestKeysANewerTerminalTellsApartWorkAsBefore(t *testing.T) {
+	ctrl := func(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl} }
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+
+	m := demoModel(t)
+	tab := pump(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if tab.focus == m.focus {
+		t.Fatal("tab did not move the focus, the test starts in the wrong place")
+	}
+	if got := pump(m, ctrl('i')); got.focus != tab.focus {
+		t.Errorf("ctrl+i put the focus on %v, tab on %v", got.focus, tab.focus)
+	}
+
+	list := pump(m, focusMsg{pane: paneList})
+	opened := pump(list, enter)
+	if opened.focus == list.focus {
+		t.Fatal("enter on the list did not move the focus, the test starts in the wrong place")
+	}
+	for _, k := range []tea.KeyPressMsg{ctrl('m'), {Code: tea.KeyEnter, Mod: tea.ModShift}} {
+		if got := pump(list, k); got.focus != opened.focus {
+			t.Errorf("%s put the focus on %v, enter on %v", k, got.focus, opened.focus)
+		}
+	}
+
+	boxed := pump(list, keyRunes("c"))
+	if _, ok := boxed.dialog.(commentDialog); !ok {
+		t.Fatalf("c opened %T, want the comment box", boxed.dialog)
+	}
+	if got := pump(boxed, ctrl('[')); got.dialog != nil {
+		t.Errorf("ctrl+[ left %T open, esc closes it", got.dialog)
+	}
+}
