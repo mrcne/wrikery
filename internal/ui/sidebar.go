@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -683,6 +685,8 @@ func rowLine(th Theme, label string, width int, selected, focused bool) string {
 	style := lipgloss.NewStyle()
 	if selected && focused {
 		style = style.Background(th.Accent).Foreground(th.Text)
+		// A part in the accent color, a Blue status or an active one without a color, would vanish on that background.
+		line = swapForeground(line, fgParams(th.Accent), fgParams(th.Text))
 	} else if selected {
 		style = style.Foreground(th.Accent)
 	}
@@ -698,6 +702,48 @@ func rowLine(th Theme, label string, width int, selected, focused bool) string {
 		b.WriteString(style.Render(strings.Repeat(" ", pad)))
 	}
 	return b.String()
+}
+
+var sgrSequence = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+
+// fgParams are the SGR parameters lipgloss writes for c as a foreground, 38;2;r;g;b, or 34 for an ANSI color.
+func fgParams(c color.Color) []string {
+	m := sgrSequence.FindStringSubmatch(lipgloss.NewStyle().Foreground(c).Render(" "))
+	if m == nil {
+		return nil
+	}
+	return strings.Split(m[1], ";")
+}
+
+// swapForeground writes the foreground from as to in every SGR sequence of s.
+// The parameters are read color by color, the number of an ANSI color can also be a channel of an RGB one.
+func swapForeground(s string, from, to []string) string {
+	if from == nil || to == nil {
+		return s
+	}
+	return sgrSequence.ReplaceAllStringFunc(s, func(seq string) string {
+		params := strings.Split(seq[2:len(seq)-1], ";")
+		out := make([]string, 0, len(params))
+		for i := 0; i < len(params); {
+			n := 1
+			if p := params[i]; (p == "38" || p == "48" || p == "58") && i+1 < len(params) {
+				switch params[i+1] {
+				case "2":
+					n = 5
+				case "5":
+					n = 3
+				}
+			}
+			n = min(n, len(params)-i)
+			if slices.Equal(params[i:i+n], from) {
+				out = append(out, to...)
+			} else {
+				out = append(out, params[i:i+n]...)
+			}
+			i += n
+		}
+		return "\x1b[" + strings.Join(out, ";") + "m"
+	})
 }
 
 // fitName cuts a name that does not fit to its start, three dots and its end.

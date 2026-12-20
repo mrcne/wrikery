@@ -227,6 +227,37 @@ func TestRowLineKeepsOneLineAndOneStyle(t *testing.T) {
 	}
 }
 
+// A Blue status and an active one without a color are drawn in the accent color, which the selection has as background.
+func TestRowLineDrawsAnAccentPartInTheTextColorOnTheSelection(t *testing.T) {
+	const text = "38;2;230;230;230" // the dark theme's text color
+	th := NewTheme(config.UIConfig{Theme: "dark", ASCII: true})
+	accent := lipgloss.NewStyle().Foreground(th.Accent)
+	label := accent.Render("o") + " " + accent.Bold(true).Render("B") + " \x1b[38;2;247;118;142mr\x1b[m end"
+
+	out := rowLine(th, label, 30, true, true)
+	for _, want := range []string{"\x1b[" + text + "mo", "\x1b[1;" + text + "mB", "\x1b[38;2;247;118;142mr"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the selected row lacks %q:\n%q", want, out)
+		}
+	}
+	// Without the background the accent is readable, so the part keeps it.
+	for _, focused := range []bool{false, true} {
+		if out := rowLine(th, label, 30, !focused, focused); !strings.Contains(out, "\x1b[38;2;122;162;247mo") {
+			t.Errorf("selected %v focused %v lost the accent of the part:\n%q", !focused, focused, out)
+		}
+	}
+
+	// An accent named in the config is an ANSI color, written as one number, and the same number in an RGB color is no color of its own.
+	th = NewTheme(config.UIConfig{Theme: "dark", ASCII: true, Accent: "blue"})
+	label = lipgloss.NewStyle().Foreground(th.Accent).Render("o") + " " + lipgloss.NewStyle().Foreground(lipgloss.Color("#223344")).Render("d")
+	out = rowLine(th, label, 30, true, true)
+	for _, want := range []string{"\x1b[" + text + "mo", "\x1b[38;2;34;51;68md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("with the accent blue the selected row lacks %q:\n%q", want, out)
+		}
+	}
+}
+
 func typeKeys(s sidebarModel, keys string) sidebarModel {
 	for _, r := range keys {
 		s, _ = s.Update(keyRunes(string(r)))
