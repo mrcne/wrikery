@@ -65,8 +65,9 @@ func (m Model) loadScopes() tea.Cmd {
 }
 
 // loadPicker reads spaces and the projects right under each space root for the first run checklist and the Follow box.
-func (m Model) loadPicker() tea.Cmd {
-	st := m.opts.Store
+func (m *Model) loadPicker() tea.Cmd {
+	m.pickerSeq++
+	seq, st := m.pickerSeq, m.opts.Store
 	return func() tea.Msg {
 		ctx := context.Background()
 		spaces, err := st.Spaces().List(ctx)
@@ -77,7 +78,7 @@ func (m Model) loadPicker() tea.Cmd {
 		if err != nil {
 			return errMsg{err}
 		}
-		out := pickerLoadedMsg{spaces: spaces, projects: map[string][]store.Folder{}, followed: followed}
+		out := pickerLoadedMsg{seq: seq, spaces: spaces, projects: map[string][]store.Folder{}, followed: followed}
 		for _, sp := range spaces {
 			children, err := st.Folders().Children(ctx, sp.ID)
 			if err != nil {
